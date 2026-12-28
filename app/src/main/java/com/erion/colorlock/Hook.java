@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import de.robv.android.xposed.*;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import java.util.ArrayList;
 import java.util.HashSet;
 
 public class Hook implements IXposedHookLoadPackage {
@@ -72,25 +73,44 @@ public class Hook implements IXposedHookLoadPackage {
             (KeyguardManager) clock.getContext().getSystemService(Context.KEYGUARD_SERVICE);
         final PowerManager power =
             (PowerManager) clock.getContext().getSystemService(Context.POWER_SERVICE);
-        // Hide at once when the screen goes off: the AOD has its own clock.
+        // The AOD keeps our clock; Samsung's digits there may sit in another window.
+        final ArrayList<View> hidden = new ArrayList<>();
+        final Runnable sweep = () -> {
+            if (!hide || power.isInteractive() || clock.getAlpha() < 0.01f) return;
+            for (View root : windows()) {
+                View v = find(root, "gl_time_container");
+                if (v != null) {
+                    v.setAlpha(0f);
+                    if (!hidden.contains(v)) hidden.add(v);
+                }
+            }
+        };
         final BroadcastReceiver screen = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
-                    clock.setAlpha(0f);
-                    clock.setVisibility(View.INVISIBLE);
-                    if (stock[0] != null) stock[0].setAlpha(1f);
+                if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                    for (View v : hidden) v.setAlpha(1f);
+                    hidden.clear();
+                } else {
+                    for (int ms : new int[]{100, 500, 1200, 3000}) clock.postDelayed(sweep, ms);
+                    if (!dumped && Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                        dumped = true;
+                        clock.postDelayed(() -> { for (View r : windows()) report(r, r); }, 4000);
+                    }
                 }
+                clock.invalidate();
                 clock.getRootView().invalidate();
             }
         };
         IntentFilter off = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         off.addAction(Intent.ACTION_SCREEN_ON);
+        off.addAction(Intent.ACTION_TIME_TICK);
         clock.getContext().registerReceiver(screen, off);
         final ViewTreeObserver.OnPreDrawListener l = () -> {
             float a = 0f;
             try {
                 View ref = (View) XposedHelpers.callMethod(plugin, "getContainerView");
-                if (ref != null && km.isKeyguardLocked() && power.isInteractive()) a = effectiveAlpha(ref);
+                if (ref != null && km.isKeyguardLocked()) a = effectiveAlpha(ref);
+                if (!power.isInteractive()) a *= 0.7f;
                 if (hide && ref != null) {
                     if (stock[0] == null || !stock[0].isAttachedToWindow())
                         stock[0] = find(ref, "gl_time_container");
@@ -133,6 +153,30 @@ public class Hook implements IXposedHookLoadPackage {
         if (first == Integer.MAX_VALUE) return first;
         float d = clock.getResources().getDisplayMetrics().density;
         return Math.max((int) (90 * d), first - clockTop - (int) (12 * d));
+    }
+
+    private static boolean dumped;
+
+    private static ArrayList<View> windows() {
+        try {
+            Class<?> c = Class.forName("android.view.WindowManagerGlobal");
+            Object wm = XposedHelpers.callStaticMethod(c, "getInstance");
+            return new ArrayList<>((java.util.List<View>) XposedHelpers.getObjectField(wm, "mViews"));
+        } catch (Throwable t) { return new ArrayList<>(); }
+    }
+
+    // Log every clock-like view on the AOD, in case one is still showing.
+    private static void report(View v, View root) {
+        if (v.getClass().getSimpleName().contains("Clock") && v.isShown()) {
+            String id = "-";
+            try { id = v.getResources().getResourceEntryName(v.getId()); } catch (Throwable ignored) {}
+            log("aod " + v.getClass().getName() + " id=" + id + " " + v.getWidth() + "x" + v.getHeight()
+                + " window=" + root.getClass().getSimpleName());
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) report(g.getChildAt(i), root);
+        }
     }
 
     private static float effectiveAlpha(View v) {

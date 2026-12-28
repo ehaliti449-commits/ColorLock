@@ -15,10 +15,15 @@ public class GlassClock extends View {
     private Bitmap backdrop;          // small copy of the wallpaper: upscaling it frosts it
     private boolean fixed;            // true for the editor preview
     private int backW, backH;
+    private String shown = "", before = "";
+    private float anim = 1f;
+    private boolean intro;
+    private android.animation.ValueAnimator runner;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_WALLPAPER_CHANGED.equals(i.getAction())) loadWallpaper();
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) play(true);
             invalidate();
         }
     };
@@ -35,6 +40,17 @@ public class GlassClock extends View {
     /** Highest y (in own pixels) the digits may reach. */
     public void limit(int px) {
         if (px != limit) { limit = px; invalidate(); }
+    }
+
+    /** all = every digit grows in (wake up); otherwise only the changed ones. */
+    public void play(boolean all) {
+        intro = all;
+        if (runner != null) runner.cancel();
+        runner = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        runner.setDuration(all ? 750 : 500);
+        runner.setInterpolator(new android.view.animation.LinearInterpolator());
+        runner.addUpdateListener(a -> { anim = (float) a.getAnimatedValue(); invalidate(); });
+        runner.start();
     }
 
     public void backdrop(Bitmap full) {
@@ -80,6 +96,7 @@ public class GlassClock extends View {
         f.addAction(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         f.addAction(Intent.ACTION_WALLPAPER_CHANGED);
+        f.addAction(Intent.ACTION_SCREEN_ON);
         loadWallpaper();
         getContext().registerReceiver(tick, f);
     }
@@ -92,6 +109,11 @@ public class GlassClock extends View {
     @Override protected void onDraw(Canvas canvas) {
         String t = DateFormat.format(DateFormat.is24HourFormat(getContext()) ? "HHmm" : "hmm", new Date()).toString();
         int n = t.length();
+        if (!t.equals(shown)) {
+            before = shown;
+            shown = t;
+            if (before.length() > 0) post(() -> play(false));
+        }
         float cell = getWidth() * widthPct / 4.4f, gap = cell * 0.4f;
         float sw = cell * strokePct, w = cell * 0.8f, h = Math.min(getHeight(), limit) - sw - 8;
         float x = (getWidth() - n * cell - gap) / 2f;
@@ -103,10 +125,20 @@ public class GlassClock extends View {
                 all.moveTo(mid, h * 0.65f); all.lineTo(mid, h * 0.651f);
                 x += gap;
             }
-            all.addPath(digit(t.charAt(i) - '0', w, h), x + (cell - w) / 2, 0);
+            float k = 1f;
+            boolean changed = before.length() != n || before.charAt(i) != t.charAt(i);
+            if (anim < 1f && (intro || changed)) {
+                float local = intro ? Math.max(0f, Math.min(1f, (anim - i * .12f) / .6f)) : anim;
+                float ease = 1f - (1f - local) * (1f - local) * (1f - local);
+                k = .45f + .55f * ease;
+            }
+            all.addPath(digit(t.charAt(i) - '0', w, h * k), x + (cell - w) / 2, 0);
             x += cell;
         }
-        all.offset(0, sw / 2 + 2);
+        android.os.PowerManager pm =
+            (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        int drift = pm.isInteractive() ? 0 : (int) ((System.currentTimeMillis() / 60000 % 5) - 2) * 4;
+        all.offset(drift, sw / 2 + 2 + Math.abs(drift) / 2f);
 
         Path tube = new Path(), shape = new Path();
         p.setStyle(Paint.Style.STROKE);
