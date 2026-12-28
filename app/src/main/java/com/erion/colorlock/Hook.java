@@ -2,11 +2,9 @@ package com.erion.colorlock;
 
 import android.app.KeyguardManager;
 import android.content.Context;
-import android.graphics.Typeface;
 import android.view.ViewTreeObserver;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.TextClock;
 import de.robv.android.xposed.*;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import java.util.HashSet;
@@ -51,24 +49,14 @@ public class Hook implements IXposedHookLoadPackage {
 
         final boolean hide = prefs.getBoolean("hide", false);
         final float y = prefs.getInt("y", 120) * parent.getResources().getDisplayMetrics().density;
-        TextClock c = new TextClock(parent.getContext());
+        float d = parent.getResources().getDisplayMetrics().density;
+        GlassClock c = new GlassClock(parent.getContext());
         c.setTag(TAG);
-        c.setFormat12Hour("h:mm");
-        c.setFormat24Hour("HH:mm");
-        c.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
-        c.setTextSize(prefs.getInt("size", 110));
-        c.setTextColor(0xCCFFFFFF);
-        c.setShadowLayer(12f, 0f, 2f, 0x55000000);
-        c.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        c.setIncludeFontPadding(false);
+        c.style(prefs.getInt("width", 94), prefs.getInt("stroke", 20), prefs.getInt("color", 0xFFFFFFFF));
         c.setVisibility(View.INVISIBLE);
-        parent.addView(c, new ViewGroup.LayoutParams(-1, -2));
+        parent.addView(c, new ViewGroup.LayoutParams(-1, (int) (prefs.getInt("height", 200) * d)));
+        c.setTranslationY(y);
         follow(c, plugin, hide);
-        c.post(() -> {
-            c.setPivotY(0);
-            c.setScaleY(1.8f);
-            c.setTranslationY(y);
-        });
         log("clock added");
     }
 
