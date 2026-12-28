@@ -63,23 +63,18 @@ public class Hook implements IXposedHookLoadPackage {
         c.setIncludeFontPadding(false);
         c.setVisibility(View.INVISIBLE);
         parent.addView(c, new ViewGroup.LayoutParams(-1, -2));
-        follow(c, plugin);
+        follow(c, plugin, hide);
         c.post(() -> {
             c.setPivotY(0);
             c.setScaleY(1.8f);
             c.setTranslationY(y);
-            if (!hide || c.getHeight() == 0) return;
-            try {
-                Object provider = XposedHelpers.callMethod(plugin, "getClockProvider");
-                View stock = (View) XposedHelpers.callMethod(provider, "getClockView", 0);
-                if (stock != null) stock.setAlpha(0f);
-            } catch (Throwable t) { log("could not hide stock clock: " + t); }
         });
         log("clock added");
     }
 
     // Show only on the locked screen, fading together with Samsung's own container.
-    private void follow(final View clock, final Object plugin) {
+    private void follow(final View clock, final Object plugin, final boolean hide) {
+        final View[] stock = new View[1];
         final KeyguardManager km =
             (KeyguardManager) clock.getContext().getSystemService(Context.KEYGUARD_SERVICE);
         final ViewTreeObserver.OnPreDrawListener l = () -> {
@@ -87,6 +82,12 @@ public class Hook implements IXposedHookLoadPackage {
             try {
                 View ref = (View) XposedHelpers.callMethod(plugin, "getContainerView");
                 if (ref != null && km.isKeyguardLocked()) a = effectiveAlpha(ref);
+                if (hide && ref != null) {
+                    if (stock[0] == null || !stock[0].isAttachedToWindow())
+                        stock[0] = find(ref, "gl_time_container");
+                    // Hide Samsung's digits only while ours are on screen. The date stays.
+                    if (stock[0] != null) stock[0].setAlpha(a > 0.01f && clock.getHeight() > 0 ? 0f : 1f);
+                }
             } catch (Throwable t) { a = 0f; }
             if (clock.getAlpha() != a) clock.setAlpha(a);
             int v = a > 0.01f ? View.VISIBLE : View.INVISIBLE;
@@ -98,10 +99,6 @@ public class Hook implements IXposedHookLoadPackage {
             public void onViewDetachedFromWindow(View v) { v.getViewTreeObserver().removeOnPreDrawListener(l); }
         });
         if (clock.isAttachedToWindow()) clock.getViewTreeObserver().addOnPreDrawListener(l);
-        clock.postDelayed(() -> {
-            try { dump((View) XposedHelpers.callMethod(plugin, "getContainerView"), ""); }
-            catch (Throwable t) { log("dump failed: " + t); }
-        }, 8000);
     }
 
     private static float effectiveAlpha(View v) {
@@ -114,16 +111,19 @@ public class Hook implements IXposedHookLoadPackage {
         return a;
     }
 
-    private static void dump(View v, String indent) {
-        if (v == null) return;
-        String id = "-";
-        try { id = v.getResources().getResourceEntryName(v.getId()); } catch (Throwable ignored) {}
-        log("tree " + indent + v.getClass().getName() + " id=" + id + " vis=" + v.getVisibility()
-            + " " + v.getWidth() + "x" + v.getHeight());
+    private static View find(View v, String name) {
+        try {
+            if (v.getId() != View.NO_ID && name.equals(v.getResources().getResourceEntryName(v.getId())))
+                return v;
+        } catch (Throwable ignored) {}
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) dump(g.getChildAt(i), indent + ". ");
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = find(g.getChildAt(i), name);
+                if (found != null) return found;
+            }
         }
+        return null;
     }
 
     private static void log(String s) { XposedBridge.log("ColorLock: " + s); }
