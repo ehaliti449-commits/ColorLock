@@ -81,8 +81,8 @@ public class Hook implements IXposedHookLoadPackage {
             try {
                 if (list[0] == null || !list[0].isAttachedToWindow())
                     list[0] = find(clock.getRootView(), "notification_stack_scroller");
-                clock.limit(room(clock, list[0]));
-            } catch (Throwable t) { clock.limit(Integer.MAX_VALUE); }
+                ((GlassClock) clock).limit(room(clock, list[0]));
+            } catch (Throwable t) { ((GlassClock) clock).limit(Integer.MAX_VALUE); }
             if (clock.getAlpha() != a) clock.setAlpha(a);
             int v = a > 0.01f ? View.VISIBLE : View.INVISIBLE;
             if (clock.getVisibility() != v) clock.setVisibility(v);
