@@ -33,9 +33,9 @@ public class MainActivity extends Activity {
         enabled = prefs.getBoolean("enabled", true);
         hide = prefs.getBoolean("hide", true);
         y = prefs.getInt("y", 120);
-        height = prefs.getInt("height", 200);
+        height = prefs.getInt("height", 400);
         width = prefs.getInt("width", 94);
-        stroke = prefs.getInt("stroke", 20);
+        stroke = prefs.getInt("stroke", 13);
         color = prefs.getInt("color", Color.WHITE);
         build();
     }
@@ -166,12 +166,13 @@ public class MainActivity extends Activity {
     }
 
     private TextView pill(String s, int fill, View.OnClickListener click) {
-        TextView t = label(s, 14);
+        TextView t = label(s, 13);
+        t.setSingleLine(true);
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
         d.setCornerRadius(px(30));
         t.setBackground(d);
-        t.setPadding(px(14), px(10), px(14), px(10));
+        t.setPadding(px(8), px(10), px(8), px(10));
         t.setOnClickListener(click);
         return t;
     }

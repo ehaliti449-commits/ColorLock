@@ -10,6 +10,7 @@ import java.util.Date;
 public class GlassClock extends View {
     private float widthPct = 0.94f, strokePct = 0.2f;
     private int color = Color.WHITE;
+    private int limit = Integer.MAX_VALUE;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { invalidate(); }
@@ -22,6 +23,11 @@ public class GlassClock extends View {
         strokePct = stroke / 100f;
         this.color = color;
         invalidate();
+    }
+
+    /** Highest y (in own pixels) the digits may reach. */
+    public void limit(int px) {
+        if (px != limit) { limit = px; invalidate(); }
     }
 
     @Override protected void onAttachedToWindow() {
@@ -40,8 +46,8 @@ public class GlassClock extends View {
     @Override protected void onDraw(Canvas canvas) {
         String t = DateFormat.format(DateFormat.is24HourFormat(getContext()) ? "HHmm" : "hmm", new Date()).toString();
         int n = t.length();
-        float cell = getWidth() * widthPct / 4.5f, gap = cell * 0.5f;
-        float sw = cell * strokePct, w = cell * 0.74f, h = getHeight() - sw - 8;
+        float cell = getWidth() * widthPct / 4.4f, gap = cell * 0.4f;
+        float sw = cell * strokePct, w = cell * 0.8f, h = Math.min(getHeight(), limit) - sw - 8;
         float x = (getWidth() - n * cell - gap) / 2f;
         Path all = new Path();
         for (int i = 0; i < n; i++) {
@@ -66,12 +72,12 @@ public class GlassClock extends View {
             new int[]{alpha(240), alpha(110), alpha(210)}, null, Shader.TileMode.CLAMP));
         canvas.drawPath(all, p);
         p.setShader(null);
-        p.setStrokeWidth(sw - Math.max(3f, sw * 0.14f));
+        p.setStrokeWidth(sw - Math.max(3f, sw * 0.16f));
         p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
         canvas.drawPath(all, p);
         p.setXfermode(null);
         // glass body
-        p.setShader(new LinearGradient(0, 0, 0, getHeight(), alpha(95), alpha(40), Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, 0, getHeight(), alpha(80), alpha(35), Shader.TileMode.CLAMP));
         canvas.drawPath(all, p);
         p.setShader(null);
         canvas.restoreToCount(layer);

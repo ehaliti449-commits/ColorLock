@@ -52,9 +52,9 @@ public class Hook implements IXposedHookLoadPackage {
         float d = parent.getResources().getDisplayMetrics().density;
         GlassClock c = new GlassClock(parent.getContext());
         c.setTag(TAG);
-        c.style(prefs.getInt("width", 94), prefs.getInt("stroke", 20), prefs.getInt("color", 0xFFFFFFFF));
+        c.style(prefs.getInt("width", 94), prefs.getInt("stroke", 13), prefs.getInt("color", 0xFFFFFFFF));
         c.setVisibility(View.INVISIBLE);
-        parent.addView(c, new ViewGroup.LayoutParams(-1, (int) (prefs.getInt("height", 200) * d)));
+        parent.addView(c, new ViewGroup.LayoutParams(-1, (int) (prefs.getInt("height", 400) * d)));
         c.setTranslationY(y);
         follow(c, plugin, hide);
         log("clock added");
@@ -63,6 +63,7 @@ public class Hook implements IXposedHookLoadPackage {
     // Show only on the locked screen, fading together with Samsung's own container.
     private void follow(final View clock, final Object plugin, final boolean hide) {
         final View[] stock = new View[1];
+        final View[] list = new View[1];
         final KeyguardManager km =
             (KeyguardManager) clock.getContext().getSystemService(Context.KEYGUARD_SERVICE);
         final ViewTreeObserver.OnPreDrawListener l = () -> {
@@ -77,6 +78,11 @@ public class Hook implements IXposedHookLoadPackage {
                     if (stock[0] != null) stock[0].setAlpha(a > 0.01f && clock.getHeight() > 0 ? 0f : 1f);
                 }
             } catch (Throwable t) { a = 0f; }
+            try {
+                if (list[0] == null || !list[0].isAttachedToWindow())
+                    list[0] = find(clock.getRootView(), "notification_stack_scroller");
+                clock.limit(room(clock, list[0]));
+            } catch (Throwable t) { clock.limit(Integer.MAX_VALUE); }
             if (clock.getAlpha() != a) clock.setAlpha(a);
             int v = a > 0.01f ? View.VISIBLE : View.INVISIBLE;
             if (clock.getVisibility() != v) clock.setVisibility(v);
@@ -87,6 +93,25 @@ public class Hook implements IXposedHookLoadPackage {
             public void onViewDetachedFromWindow(View v) { v.getViewTreeObserver().removeOnPreDrawListener(l); }
         });
         if (clock.isAttachedToWindow()) clock.getViewTreeObserver().addOnPreDrawListener(l);
+    }
+
+    // Space between the clock's top and the first visible notification.
+    private static int room(View clock, View list) {
+        if (!(list instanceof ViewGroup)) return Integer.MAX_VALUE;
+        int[] at = new int[2];
+        clock.getLocationOnScreen(at);
+        int clockTop = at[1], first = Integer.MAX_VALUE;
+        ViewGroup g = (ViewGroup) list;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View row = g.getChildAt(i);
+            if (row.getVisibility() != View.VISIBLE || row.getHeight() == 0 || row.getAlpha() < 0.1f
+                || !row.getClass().getSimpleName().contains("NotificationRow")) continue;
+            row.getLocationOnScreen(at);
+            first = Math.min(first, at[1]);
+        }
+        if (first == Integer.MAX_VALUE) return first;
+        float d = clock.getResources().getDisplayMetrics().density;
+        return Math.max((int) (90 * d), first - clockTop - (int) (12 * d));
     }
 
     private static float effectiveAlpha(View v) {
