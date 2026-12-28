@@ -74,6 +74,12 @@ public class MainActivity extends Activity {
         date.setTranslationY(ph * 0.09f);
         phone.addView(date, new FrameLayout.LayoutParams(-1, -2));
         clock = new GlassClock(this);
+        android.graphics.Bitmap sky = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
+        GradientDrawable paint = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xFF1557B8, 0xFF7FB4EA, 0xFF2B3548});
+        paint.setBounds(0, 0, pw, ph);
+        paint.draw(new android.graphics.Canvas(sky));
+        clock.backdrop(sky);
         phone.addView(clock, new FrameLayout.LayoutParams(pw, 1));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(pw, ph);
         lp.gravity = Gravity.CENTER_HORIZONTAL;

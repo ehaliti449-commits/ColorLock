@@ -1,5 +1,6 @@
 package com.erion.colorlock;
 
+import android.app.WallpaperManager;
 import android.content.*;
 import android.graphics.*;
 import android.text.format.DateFormat;
@@ -11,9 +12,15 @@ public class GlassClock extends View {
     private float widthPct = 0.94f, strokePct = 0.2f;
     private int color = Color.WHITE;
     private int limit = Integer.MAX_VALUE;
+    private Bitmap backdrop;          // small copy of the wallpaper: upscaling it frosts it
+    private boolean fixed;            // true for the editor preview
+    private int backW, backH;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final BroadcastReceiver tick = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { invalidate(); }
+        @Override public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_WALLPAPER_CHANGED.equals(i.getAction())) loadWallpaper();
+            invalidate();
+        }
     };
 
     public GlassClock(Context c) { super(c); }
@@ -30,11 +37,50 @@ public class GlassClock extends View {
         if (px != limit) { limit = px; invalidate(); }
     }
 
+    public void backdrop(Bitmap full) {
+        fixed = true;
+        set(full, full.getWidth(), full.getHeight());
+    }
+
+    private void set(Bitmap full, int w, int h) {
+        backW = w;
+        backH = h;
+        backdrop = Bitmap.createScaledBitmap(full, Math.max(1, w / 6), Math.max(1, h / 6), true);
+        postInvalidate();
+    }
+
+    private void loadWallpaper() {
+        if (fixed) return;
+        new Thread(() -> {
+            try {
+                WallpaperManager wm = WallpaperManager.getInstance(getContext());
+                android.os.ParcelFileDescriptor fd = wm.getWallpaperFile(WallpaperManager.FLAG_LOCK);
+                if (fd == null) fd = wm.getWallpaperFile(WallpaperManager.FLAG_SYSTEM);
+                try (android.os.ParcelFileDescriptor f = fd) {
+                    Bitmap src = BitmapFactory.decodeFileDescriptor(f.getFileDescriptor());
+                    android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+                    int w = m.widthPixels, h = Math.max(m.heightPixels, w * 2340 / 1080);
+                    float z = Math.max(w / (float) src.getWidth(), h / (float) src.getHeight());
+                    Bitmap full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    Matrix mx = new Matrix();
+                    mx.setScale(z, z);
+                    mx.postTranslate((w - src.getWidth() * z) / 2, (h - src.getHeight() * z) / 2);
+                    new Canvas(full).drawBitmap(src, mx, new Paint(Paint.FILTER_BITMAP_FLAG));
+                    set(full, w, h);
+                }
+            } catch (Throwable t) {
+                android.util.Log.w("ColorLock", "wallpaper not readable: " + t);
+            }
+        }).start();
+    }
+
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
         f.addAction(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        f.addAction(Intent.ACTION_WALLPAPER_CHANGED);
+        loadWallpaper();
         getContext().registerReceiver(tick, f);
     }
 
@@ -62,25 +108,61 @@ public class GlassClock extends View {
         }
         all.offset(0, sw / 2 + 2);
 
-        int layer = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
+        Path tube = new Path(), shape = new Path();
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
-        // rim: draw the full tube, then cut out its inside
         p.setStrokeWidth(sw);
+        p.getFillPath(all, tube);
+        shape.op(tube, new Path(), Path.Op.UNION);
+        RectF box = new RectF();
+        shape.computeBounds(box, true);
+
+        canvas.save();
+        canvas.clipPath(shape);
+        if (backdrop != null) {
+            int[] at = new int[2];
+            if (fixed) at[1] = (int) getTranslationY(); else getLocationOnScreen(at);
+            // lens: each slice of the clock magnifies the wallpaper around its own centre
+            float slice = getWidth() / 5f;
+            for (int i = 0; i < 5; i++) {
+                canvas.save();
+                canvas.clipRect(i * slice, 0, (i + 1) * slice + 1, getHeight());
+                canvas.scale(1.18f, 1.06f, (i + .5f) * slice, box.centerY());
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.BLACK);
+                p.setFilterBitmap(true);
+                canvas.drawBitmap(backdrop, null, new RectF(-at[0], -at[1], backW - at[0], backH - at[1]), p);
+                canvas.restore();
+            }
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(alpha(backdrop != null ? 75 : 170));
+        canvas.drawPath(shape, p);
+        // thickness: soft light on the upper left edge, soft shade on the lower right
+        p.setStyle(Paint.Style.STROKE);
+        float e = sw * .22f;
+        p.setStrokeWidth(e);
+        p.setMaskFilter(new BlurMaskFilter(e * .6f, BlurMaskFilter.Blur.NORMAL));
+        canvas.save();
+        canvas.translate(e * .45f, e * .45f);
+        p.setColor(alpha(235));
+        canvas.drawPath(shape, p);
+        canvas.restore();
+        canvas.save();
+        canvas.translate(-e * .45f, -e * .45f);
+        p.setColor(0x55001030);
+        canvas.drawPath(shape, p);
+        canvas.restore();
+        p.setMaskFilter(null);
+        canvas.restore();
+
+        p.setStrokeWidth(Math.max(2f, sw * .06f));
+        p.setColor(Color.WHITE);
         p.setShader(new LinearGradient(0, 0, getWidth(), getHeight(),
-            new int[]{alpha(240), alpha(110), alpha(210)}, null, Shader.TileMode.CLAMP));
-        canvas.drawPath(all, p);
+            new int[]{alpha(255), alpha(120), alpha(235)}, null, Shader.TileMode.CLAMP));
+        canvas.drawPath(shape, p);
         p.setShader(null);
-        p.setStrokeWidth(sw - Math.max(3f, sw * 0.16f));
-        p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-        canvas.drawPath(all, p);
-        p.setXfermode(null);
-        // glass body
-        p.setShader(new LinearGradient(0, 0, 0, getHeight(), alpha(80), alpha(35), Shader.TileMode.CLAMP));
-        canvas.drawPath(all, p);
-        p.setShader(null);
-        canvas.restoreToCount(layer);
     }
 
     private int alpha(int a) { return (color & 0x00FFFFFF) | (a << 24); }

@@ -1,7 +1,11 @@
 package com.erion.colorlock;
 
 import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.PowerManager;
 import android.view.ViewTreeObserver;
 import android.view.View;
 import android.view.ViewGroup;
@@ -66,11 +70,27 @@ public class Hook implements IXposedHookLoadPackage {
         final View[] list = new View[1];
         final KeyguardManager km =
             (KeyguardManager) clock.getContext().getSystemService(Context.KEYGUARD_SERVICE);
+        final PowerManager power =
+            (PowerManager) clock.getContext().getSystemService(Context.POWER_SERVICE);
+        // Hide at once when the screen goes off: the AOD has its own clock.
+        final BroadcastReceiver screen = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                    clock.setAlpha(0f);
+                    clock.setVisibility(View.INVISIBLE);
+                    if (stock[0] != null) stock[0].setAlpha(1f);
+                }
+                clock.getRootView().invalidate();
+            }
+        };
+        IntentFilter off = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        off.addAction(Intent.ACTION_SCREEN_ON);
+        clock.getContext().registerReceiver(screen, off);
         final ViewTreeObserver.OnPreDrawListener l = () -> {
             float a = 0f;
             try {
                 View ref = (View) XposedHelpers.callMethod(plugin, "getContainerView");
-                if (ref != null && km.isKeyguardLocked()) a = effectiveAlpha(ref);
+                if (ref != null && km.isKeyguardLocked() && power.isInteractive()) a = effectiveAlpha(ref);
                 if (hide && ref != null) {
                     if (stock[0] == null || !stock[0].isAttachedToWindow())
                         stock[0] = find(ref, "gl_time_container");
@@ -90,7 +110,8 @@ public class Hook implements IXposedHookLoadPackage {
         };
         clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View v) { v.getViewTreeObserver().addOnPreDrawListener(l); }
-            public void onViewDetachedFromWindow(View v) { v.getViewTreeObserver().removeOnPreDrawListener(l); }
+            public void onViewDetachedFromWindow(View v) {
+                try { v.getContext().unregisterReceiver(screen); } catch (IllegalArgumentException ignored) {} v.getViewTreeObserver().removeOnPreDrawListener(l); }
         });
         if (clock.isAttachedToWindow()) clock.getViewTreeObserver().addOnPreDrawListener(l);
     }
