@@ -2,6 +2,7 @@ package com.erion.colorlock;
 
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -21,6 +22,7 @@ public class Hook implements IXposedHookLoadPackage {
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if (!p.packageName.equals("com.android.systemui")) return;
+        replaceEditor();
         try {
             Class<?> manager = XposedHelpers.findClass(
                 "com.android.systemui.facewidget.plugin.PluginFaceWidgetManager", p.classLoader);
@@ -31,6 +33,33 @@ public class Hook implements IXposedHookLoadPackage {
             });
             log("waiting for clock plugin");
         } catch (Throwable t) { log("init failed: " + t); }
+    }
+
+    // Long press on the lock screen: open our editor instead of Samsung's.
+    private void replaceEditor() {
+        XC_MethodHook swap = new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam m) {
+                for (Object arg : m.args) {
+                    if (!(arg instanceof Intent)) continue;
+                    Intent i = (Intent) arg;
+                    String what = (i.getAction() + " " + i.getComponent() + " " + i.getPackage()).toLowerCase();
+                    if (what.matches(".*(dressroom|wallpaper|lockscreen|editor).*")) log("start " + what);
+                    XSharedPreferences prefs = new XSharedPreferences("com.erion.colorlock", "settings");
+                    if (!what.contains("dressroom") || !prefs.getBoolean("editor", true)) return;
+                    i.setComponent(new ComponentName("com.erion.colorlock", "com.erion.colorlock.MainActivity"));
+                    i.setPackage(null);
+                    i.setAction(Intent.ACTION_MAIN);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    return;
+                }
+            }
+        };
+        try {
+            Class<?> context = XposedHelpers.findClass("android.app.ContextImpl", null);
+            XposedBridge.hookAllMethods(context, "startActivity", swap);
+            XposedBridge.hookAllMethods(context, "startActivityAsUser", swap);
+            XposedBridge.hookAllMethods(android.app.Instrumentation.class, "execStartActivity", swap);
+        } catch (Throwable t) { log("editor hook failed: " + t); }
     }
 
     private synchronized void hookPlugin(Class<?> plugin) {

@@ -12,7 +12,7 @@ import android.widget.*;
 /** Lock screen editor: live preview, tool row, Cancel and Apply. */
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
-    private boolean enabled, hide;
+    private boolean enabled, hide, editor;
     private int y, height, width, stroke, color;
     private GlassClock clock;
     private LinearLayout panel;
@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private void load() {
         enabled = prefs.getBoolean("enabled", true);
         hide = prefs.getBoolean("hide", true);
+        editor = prefs.getBoolean("editor", true);
         y = prefs.getInt("y", 120);
         height = prefs.getInt("height", 400);
         width = prefs.getInt("width", 94);
@@ -108,6 +109,7 @@ public class MainActivity extends Activity {
         if (tab == 0) {
             toggle("Glass clock", enabled, on -> enabled = on);
             toggle("Hide Samsung clock", hide, on -> hide = on);
+            toggle("Long press opens this editor", editor, on -> editor = on);
         } else if (tab == 1) {
             slider("Height", 100, 450, height, n -> height = n);
             slider("Width", 60, 100, width, n -> width = n);
@@ -143,7 +145,7 @@ public class MainActivity extends Activity {
     }
 
     private void apply() {
-        prefs.edit().putBoolean("enabled", enabled).putBoolean("hide", hide).putInt("y", y)
+        prefs.edit().putBoolean("enabled", enabled).putBoolean("hide", hide).putBoolean("editor", editor).putInt("y", y)
             .putInt("height", height).putInt("width", width).putInt("stroke", stroke)
             .putInt("color", color).commit();
         try {

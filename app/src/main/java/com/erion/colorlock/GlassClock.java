@@ -17,6 +17,8 @@ public class GlassClock extends View {
     private int backW, backH;
     private String shown = "", before = "";
     private float anim = 1f;
+    private float cur = -1f, aim = -1f;
+    private android.animation.ValueAnimator sizer;
     private boolean intro;
     private android.animation.ValueAnimator runner;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -39,7 +41,18 @@ public class GlassClock extends View {
 
     /** Highest y (in own pixels) the digits may reach. */
     public void limit(int px) {
-        if (px != limit) { limit = px; invalidate(); }
+        limit = px;
+        if (getHeight() == 0) return;
+        float target = Math.min(px, getHeight());
+        if (target == aim) return;
+        float from = cur < 0 ? (aim < 0 ? target : getHeight()) : cur;
+        aim = target;
+        if (sizer != null) sizer.cancel();
+        sizer = android.animation.ValueAnimator.ofFloat(from, target);
+        sizer.setDuration(520);
+        sizer.setInterpolator(new android.view.animation.OvershootInterpolator(1.1f));
+        sizer.addUpdateListener(a -> { cur = (float) a.getAnimatedValue(); invalidate(); });
+        sizer.start();
     }
 
     /** all = every digit grows in (wake up); otherwise only the changed ones. */
@@ -114,8 +127,11 @@ public class GlassClock extends View {
             shown = t;
             if (before.length() > 0) post(() -> play(false));
         }
-        float cell = getWidth() * widthPct / 4.4f, gap = cell * 0.4f;
-        float sw = cell * strokePct, w = cell * 0.8f, h = Math.min(getHeight(), limit) - sw - 8;
+        float tall = cur < 0 ? getHeight() : Math.min(cur, getHeight());
+        // a shorter clock also gets narrower, so it shrinks as one piece
+        float fit = 0.55f + 0.45f * tall / Math.max(1, getHeight());
+        float cell = getWidth() * widthPct / 4.4f * fit, gap = cell * 0.4f;
+        float sw = cell * strokePct, w = cell * 0.8f, h = tall - sw - 8;
         float x = (getWidth() - n * cell - gap) / 2f;
         Path all = new Path();
         for (int i = 0; i < n; i++) {
