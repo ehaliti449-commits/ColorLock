@@ -61,12 +61,20 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private View box, knob;
+    private TextView slot;
+    private boolean battery;
+    private int drag, downValue;    // 1 move, 2 resize, 3 style swipe
+    private int previewH;
+
     private void build() {
+        battery = prefs.getBoolean("battery", false);
         density = getResources().getDisplayMetrics().density;
         int sw = getResources().getDisplayMetrics().widthPixels;
         int sh = getResources().getDisplayMetrics().heightPixels;
-        int ph = (int) (sh * 0.66f), pw = (int) (ph * 9 / 19.5f);
+        int ph = (int) (sh * 0.64f), pw = (int) (ph * 9 / 19.5f);
         scale = pw / (float) sw;
+        previewH = ph;
 
         LinearLayout root = column();
         root.setBackgroundColor(Color.BLACK);
@@ -77,6 +85,10 @@ public class MainActivity extends Activity {
         bar.addView(pill("Cancel", 0xFF3A3A3C, v -> finish()));
         TextView title = label("Lock screen", 18);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView undo = pill("\u21b6", 0xFF1C1C1E, v -> recreate());
+        LinearLayout.LayoutParams gapRight = new LinearLayout.LayoutParams(-2, -2);
+        gapRight.setMargins(0, 0, px(8), 0);
+        bar.addView(undo, gapRight);
         bar.addView(pill("Apply", 0xFF2F7CF6, v -> apply()));
         root.addView(bar);
 
@@ -95,6 +107,32 @@ public class MainActivity extends Activity {
         phone.setClipToOutline(true);
         clock.backdrop(sky);
         phone.addView(clock, new FrameLayout.LayoutParams(pw, 1));
+        box = new View(this);
+        GradientDrawable outline = new GradientDrawable();
+        outline.setCornerRadius(px(18));
+        outline.setStroke(px(1), 0x99FFFFFF);
+        box.setBackground(outline);
+        phone.addView(box, new FrameLayout.LayoutParams(pw - px(8), 1, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+        knob = new View(this);
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(Color.WHITE);
+        knob.setBackground(round);
+        phone.addView(knob, new FrameLayout.LayoutParams(px(14), px(14)));
+        slot = pill("+ Widget", 0x40FFFFFF, v -> { battery = !battery; preview(); });
+        phone.addView(slot, new FrameLayout.LayoutParams(pw * 2 / 3, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+        int[] shortcuts = {Gravity.START, Gravity.END};
+        for (int side : shortcuts) {      // where the lock screen shortcuts sit
+            View circle = new View(this);
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(0x55000000);
+            d.setStroke(px(1), 0x88FFFFFF);
+            circle.setBackground(d);
+            FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(px(38), px(38), Gravity.BOTTOM | side);
+            at.setMargins(px(16), 0, px(16), px(18));
+            phone.addView(circle, at);
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(pw, ph);
         lp.gravity = Gravity.CENTER_HORIZONTAL;
         lp.setMargins(0, px(16), 0, px(12));
@@ -114,8 +152,8 @@ public class MainActivity extends Activity {
 
         LinearLayout tools = new LinearLayout(this);
         tools.setPadding(0, px(12), 0, 0);
-        String[] names = {"Clock", "Size", "Position", "Color", "Wallpaper"};
-        int[] icons = {R.drawable.t_clock, R.drawable.t_size, R.drawable.t_move, R.drawable.t_color, R.drawable.t_wall};
+        String[] names = {"Clock", "Widgets", "Wallpaper"};
+        int[] icons = {R.drawable.t_clock, R.drawable.t_widget, R.drawable.t_wall};
         View[] dots = new View[names.length];
         for (int i = 0; i < names.length; i++) {
             final int tab = i;
@@ -143,17 +181,30 @@ public class MainActivity extends Activity {
         sheet.setVisibility(View.GONE);
         frame.addView(sheet, bottom);
         setContentView(frame);
-        // swipe the preview for the next clock style, tap to edit or to close the panel
+        // drag the clock to move it, drag the dot to resize, swipe sideways for styles
         phone.setOnTouchListener((v, e) -> {
-            if (e.getAction() == MotionEvent.ACTION_DOWN) { downX = e.getX(); downY = e.getY(); }
-            if (e.getAction() == MotionEvent.ACTION_UP) {
-                float dx = e.getX() - downX;
-                if (Math.abs(dx) > px(40)) {
+            float dx = e.getX() - downX, dy = e.getY() - downY;
+            if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                downX = e.getX();
+                downY = e.getY();
+                boolean onKnob = Math.hypot(e.getX() - knob.getTranslationX(), e.getY() - knob.getTranslationY()) < px(32);
+                drag = onKnob ? 2 : 0;
+                downValue = onKnob ? height : y;
+            } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                if (drag == 0 && Math.max(Math.abs(dx), Math.abs(dy)) > px(10)) drag = Math.abs(dx) > Math.abs(dy) ? 3 : 1;
+                int moved = downValue + (int) (dy / (density * scale));
+                if (drag == 1) y = Math.max(40, Math.min(400, moved));
+                if (drag == 2) height = Math.max(100, Math.min(450, moved));
+                if (drag == 1 || drag == 2) preview();
+            } else if (e.getAction() == MotionEvent.ACTION_UP) {
+                if (drag == 3) {
                     look = (look + (dx < 0 ? 1 : 3)) % 4;
                     preview();
                     clock.play(true);
-                } else if (sheet.getVisibility() == View.VISIBLE) close();
-                else if (Math.abs(e.getY() - downY) < px(20)) { show(0); open(); }
+                } else if (drag == 0) {
+                    if (sheet.getVisibility() == View.VISIBLE) close();
+                    else { show(0); open(); }
+                }
             }
             return true;
         });
@@ -214,7 +265,7 @@ public class MainActivity extends Activity {
                     wall = art(n, getResources().getDisplayMetrics().widthPixels,
                         getResources().getDisplayMetrics().heightPixels);
                     build();
-                    show(4);
+                    show(2);
                     open();
                 }
             });
@@ -244,18 +295,9 @@ public class MainActivity extends Activity {
 
     private void show(int tab) {
         panel.removeAllViews();
-        if (tab == 0) {
-            panel.addView(label("Swipe the preview to change the clock style", 13));
-            toggle("Flowix clock", enabled, on -> enabled = on);
-            toggle("Hide Samsung clock", hide, on -> hide = on);
-            toggle("Long press opens this editor", editor, on -> editor = on);
-        } else if (tab == 1) {
-            slider("Height", 100, 450, height, n -> height = n);
-            slider("Width", 60, 100, width, n -> width = n);
-            slider("Thickness", 8, 34, stroke, n -> stroke = n);
+        if (tab == 1) {
+            toggle("Battery next to the date", battery, on -> battery = on);
         } else if (tab == 2) {
-            slider("Position from top", 40, 400, y, n -> y = n);
-        } else if (tab == 4) {
             gallery();
         } else {
             LinearLayout row = new LinearLayout(this);
@@ -269,11 +311,16 @@ public class MainActivity extends Activity {
                 d.setStroke(px(2), Color.GRAY);
                 dot.setBackground(d);
                 dot.setOnClickListener(v -> { color = c; preview(); });
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(40), px(40));
-                p.setMargins(px(6), px(16), px(6), px(16));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(36), px(36));
+                p.setMargins(px(6), px(10), px(6), px(10));
                 row.addView(dot, p);
             }
             panel.addView(row);
+            slider("Width", 60, 100, width, n -> width = n);
+            slider("Thickness", 8, 34, stroke, n -> stroke = n);
+            toggle("Flowix clock", enabled, on -> enabled = on);
+            toggle("Hide Samsung clock", hide, on -> hide = on);
+            toggle("Long press opens this editor", editor, on -> editor = on);
         }
     }
 
@@ -311,13 +358,22 @@ public class MainActivity extends Activity {
         clock.setTranslationY(y * density * scale);
         clock.style(width, stroke, color);
         clock.look(look);
+        clock.battery(battery);
+        float k = density * scale;
+        box.getLayoutParams().height = (int) (height * k);
+        box.requestLayout();
+        box.setTranslationY(y * k);
+        knob.setTranslationX(box.getLayoutParams().width - px(8));
+        knob.setTranslationY((y + height) * k - px(10));
+        slot.setTranslationY(Math.min((y + height) * k + px(10), previewH - px(110)));
+        slot.setText(battery ? "Battery on" : "+ Widget");
         clock.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void apply() {
         prefs.edit().putBoolean("enabled", enabled).putBoolean("hide", hide).putBoolean("editor", editor).putInt("y", y)
             .putInt("height", height).putInt("width", width).putInt("stroke", stroke)
-            .putInt("color", color).putInt("look", look).commit();
+            .putInt("color", color).putInt("look", look).putBoolean("battery", battery).commit();
         if (wall != null) {
             try {
                 android.app.WallpaperManager.getInstance(this)

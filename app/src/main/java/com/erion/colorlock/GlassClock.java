@@ -12,6 +12,8 @@ public class GlassClock extends View {
     private float widthPct = 0.94f, strokePct = 0.2f;
     private int color = Color.WHITE;
     private int look;                 // 0 glass, 1 bold glass, 2 solid, 3 outline
+    private boolean battery;
+    public void battery(boolean on) { battery = on; key = ""; invalidate(); }
     public void look(int n) { look = n; invalidate(); }
     private int limit = Integer.MAX_VALUE;
     private Bitmap backdrop;          // small copy of the wallpaper: upscaling it frosts it
@@ -26,7 +28,7 @@ public class GlassClock extends View {
         + "  float2 slope = float2(mask.eval(p + float2(5,0)).a - mask.eval(p - float2(5,0)).a,"
         + "                        mask.eval(p + float2(0,5)).a - mask.eval(p - float2(0,5)).a);"
         + "  float2 bend = slope * depth;"
-        + "  float3 c = float3(wall.eval(p + bend * 1.15).r, wall.eval(p + bend).g, wall.eval(p + bend * 0.85).b);"
+        + "  float3 c = float3(wall.eval(p + bend * 1.03).r, wall.eval(p + bend).g, wall.eval(p + bend * 0.97).b);"
         + "  float3 n = normalize(float3(-slope * 3.5, 1.0));"
         + "  float shine = pow(max(dot(n, normalize(float3(-0.5, -0.7, 0.55))), 0.0), 14.0);"
         + "  float back = pow(max(dot(n, normalize(float3(0.5, 0.7, 0.55))), 0.0), 14.0);"
@@ -142,7 +144,7 @@ public class GlassClock extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        String t = DateFormat.format(DateFormat.is24HourFormat(getContext()) ? "HHmm" : "hmm", new Date()).toString();
+        String t = DateFormat.format(DateFormat.is24HourFormat(getContext()) ? "HHmm" : "hhmm", new Date()).toString();
         int n = t.length();
         if (!t.equals(shown)) {
             before = shown;
@@ -191,6 +193,9 @@ public class GlassClock extends View {
 
         // the date is part of the same glass shape as the digits
         String day = DateFormat.format("EEE, d MMMM", new Date()).toString();
+        if (battery) day += "  \u00b7  " + ((android.os.BatteryManager) getContext()
+            .getSystemService(Context.BATTERY_SERVICE))
+            .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%";
         Paint words = new Paint(Paint.ANTI_ALIAS_FLAG);
         words.setTextSize(getWidth() * 0.062f);
         words.setTextAlign(Paint.Align.CENTER);
@@ -240,9 +245,9 @@ public class GlassClock extends View {
             if (glass == null) glass = new RuntimeShader(AGSL);
             glass.setInputShader("wall", wall);
             glass.setInputShader("mask", mask);
-            glass.setFloatUniform("depth", sw * 2.6f);
+            glass.setFloatUniform("depth", sw * 1.4f);
             glass.setFloatUniform("tint", Color.red(color) / 255f, Color.green(color) / 255f,
-                Color.blue(color) / 255f, color == Color.WHITE ? .12f : .35f);
+                Color.blue(color) / 255f, color == Color.WHITE ? .24f : .4f);
             p.setColor(Color.BLACK);
             p.setShader(glass);
             canvas.drawPath(shape, p);

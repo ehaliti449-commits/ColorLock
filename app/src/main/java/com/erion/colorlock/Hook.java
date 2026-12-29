@@ -103,6 +103,7 @@ public class Hook implements IXposedHookLoadPackage {
         c.setTag(TAG);
         c.style(prefs.getInt("width", 94), prefs.getInt("stroke", 18), prefs.getInt("color", 0xFFFFFFFF));
         c.look(prefs.getInt("look", 0));
+        c.battery(prefs.getBoolean("battery", false));
         c.setVisibility(View.INVISIBLE);
         parent.addView(c, new ViewGroup.LayoutParams(-1, (int) (prefs.getInt("height", 400) * d)));
         c.setTranslationY(y);
