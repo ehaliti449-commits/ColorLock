@@ -211,6 +211,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void show(int tab) {
+        panel.removeAllViews();
+        if (tab == 0) {
+            toggle("Glass clock", enabled, on -> enabled = on);
+            toggle("Hide Samsung clock", hide, on -> hide = on);
+            toggle("Long press opens this editor", editor, on -> editor = on);
+        } else if (tab == 1) {
+            slider("Height", 100, 450, height, n -> height = n);
+            slider("Width", 60, 100, width, n -> width = n);
+            slider("Thickness", 8, 34, stroke, n -> stroke = n);
+        } else if (tab == 2) {
+            slider("Position from top", 40, 400, y, n -> y = n);
+        } else if (tab == 4) {
+            gallery();
+        } else {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER);
+            int[] colors = {Color.WHITE, 0xFFFFD27F, 0xFF9FE8FF, 0xFFFF9EC4, 0xFFB6FF9E, 0xFF000000};
+            for (int c : colors) {
+                View dot = new View(this);
+                GradientDrawable d = new GradientDrawable();
+                d.setShape(GradientDrawable.OVAL);
+                d.setColor(c);
+                d.setStroke(px(2), Color.GRAY);
+                dot.setBackground(d);
+                dot.setOnClickListener(v -> { color = c; preview(); });
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(40), px(40));
+                p.setMargins(px(6), px(16), px(6), px(16));
+                row.addView(dot, p);
+            }
+            panel.addView(row);
+        }
+    }
+
     private void preview() {
         clock.getLayoutParams().height = (int) (height * density * scale);
         clock.requestLayout();
