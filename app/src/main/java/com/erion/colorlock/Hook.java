@@ -122,8 +122,9 @@ public class Hook implements IXposedHookLoadPackage {
         final Runnable sweep = () -> {
             if (!hide || power.isInteractive() || clock.getAlpha() < 0.01f) return;
             for (View root : windows()) {
-                View v = find(root, "gl_time_container");
-                if (v != null) {
+                for (String id : new String[]{"gl_time_container", "common_date_container"}) {
+                    View v = find(root, id);
+                    if (v == null) continue;
                     v.setAlpha(0f);
                     if (!hidden.contains(v)) hidden.add(v);
                 }
@@ -159,7 +160,10 @@ public class Hook implements IXposedHookLoadPackage {
                     if (stock[0] == null || !stock[0].isAttachedToWindow())
                         stock[0] = find(ref, "gl_time_container");
                     // Hide Samsung's digits only while ours are on screen. The date stays.
-                    if (stock[0] != null) stock[0].setAlpha(a > 0.01f && clock.getHeight() > 0 ? 0f : 1f);
+                    float theirs = a > 0.01f && clock.getHeight() > 0 ? 0f : 1f;
+                    if (stock[0] != null) stock[0].setAlpha(theirs);
+                    View day = find(ref, "common_date_container");
+                    if (day != null) day.setAlpha(theirs);
                 }
             } catch (Throwable t) { a = 0f; }
             try {

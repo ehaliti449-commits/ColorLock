@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         try { prefs = getSharedPreferences("settings", MODE_WORLD_READABLE); }
         catch (SecurityException e) {
-            Toast.makeText(this, "Enable ColorLock in LSPosed, then reopen", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Enable Flowix in LSPosed, then reopen", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -69,14 +69,6 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(px(24));
         bg.setStroke(px(1), 0x66FFFFFF);
         phone.setBackground(bg);
-        TextClock date = new TextClock(this);
-        date.setFormat12Hour("EEE, d MMMM");
-        date.setFormat24Hour("EEE, d MMMM");
-        date.setTextColor(Color.WHITE);
-        date.setTextSize(13);
-        date.setGravity(Gravity.CENTER);
-        date.setTranslationY(ph * 0.09f);
-        phone.addView(date, new FrameLayout.LayoutParams(-1, -2));
         clock = new GlassClock(this);
         Bitmap sky = wall != null ? Bitmap.createScaledBitmap(wall, pw, ph, true) : art(0, pw, ph);
         ImageView picture = new ImageView(this);

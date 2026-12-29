@@ -15,6 +15,23 @@ public class GlassClock extends View {
     private Bitmap backdrop;          // small copy of the wallpaper: upscaling it frosts it
     private boolean fixed;            // true for the editor preview
     private int backW, backH;
+    private RuntimeShader glass;
+    private Bitmap height;
+    private String key = "";
+    private static final String AGSL =
+        "uniform shader wall; uniform shader mask; uniform float depth; uniform float4 tint;"
+        + "half4 main(float2 p) {"
+        + "  float2 slope = float2(mask.eval(p + float2(5,0)).a - mask.eval(p - float2(5,0)).a,"
+        + "                        mask.eval(p + float2(0,5)).a - mask.eval(p - float2(0,5)).a);"
+        + "  float2 bend = slope * depth;"
+        + "  float3 c = float3(wall.eval(p + bend * 1.15).r, wall.eval(p + bend).g, wall.eval(p + bend * 0.85).b);"
+        + "  float3 n = normalize(float3(-slope * 3.5, 1.0));"
+        + "  float shine = pow(max(dot(n, normalize(float3(-0.5, -0.7, 0.55))), 0.0), 14.0);"
+        + "  float back = pow(max(dot(n, normalize(float3(0.5, 0.7, 0.55))), 0.0), 14.0);"
+        + "  c = mix(c * 1.06, tint.rgb, tint.a);"
+        + "  c += shine * 0.75 + back * 0.4 + length(slope) * 0.25;"
+        + "  return half4(c, 1.0);"
+        + "}";
     private String shown = "", before = "";
     private float anim = 1f;
     private float cur = -1f, aim = -1f;
@@ -74,7 +91,7 @@ public class GlassClock extends View {
     private void set(Bitmap full, int w, int h) {
         backW = w;
         backH = h;
-        backdrop = Bitmap.createScaledBitmap(full, Math.max(1, w / 6), Math.max(1, h / 6), true);
+        backdrop = Bitmap.createScaledBitmap(full, Math.max(1, w / 3), Math.max(1, h / 3), true);
         postInvalidate();
     }
 
@@ -131,7 +148,7 @@ public class GlassClock extends View {
         // a shorter clock also gets narrower, so it shrinks as one piece
         float fit = 0.55f + 0.45f * tall / Math.max(1, getHeight());
         float cell = getWidth() * widthPct / 4.4f * fit, gap = cell * 0.4f;
-        float sw = cell * strokePct, w = cell * 0.8f, h = tall - sw - 8;
+        float sw = cell * strokePct, w = cell * 0.8f, h = tall - sw - 8 - getWidth() * 0.09f;
         float x = (getWidth() - n * cell - gap) / 2f;
         Path all = new Path();
         for (int i = 0; i < n; i++) {
@@ -154,7 +171,8 @@ public class GlassClock extends View {
         android.os.PowerManager pm =
             (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
         int drift = pm.isInteractive() ? 0 : (int) ((System.currentTimeMillis() / 60000 % 5) - 2) * 4;
-        all.offset(drift, sw / 2 + 2 + Math.abs(drift) / 2f);
+        float dateRoom = getWidth() * 0.09f;
+        all.offset(drift, sw / 2 + 2 + Math.abs(drift) / 2f + dateRoom);
 
         Path tube = new Path(), shape = new Path();
         p.setStyle(Paint.Style.STROKE);
@@ -168,42 +186,56 @@ public class GlassClock extends View {
 
         canvas.save();
         canvas.clipPath(shape);
+        p.setStyle(Paint.Style.FILL);
         if (backdrop != null) {
             int[] at = new int[2];
             if (fixed) at[1] = (int) getTranslationY(); else getLocationOnScreen(at);
-            // lens: each slice of the clock magnifies the wallpaper around its own centre
-            float slice = getWidth() / 5f;
-            for (int i = 0; i < 5; i++) {
-                canvas.save();
-                canvas.clipRect(i * slice, 0, (i + 1) * slice + 1, getHeight());
-                canvas.scale(1.18f, 1.06f, (i + .5f) * slice, box.centerY());
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.BLACK);
-                p.setFilterBitmap(true);
-                canvas.drawBitmap(backdrop, null, new RectF(-at[0], -at[1], backW - at[0], backH - at[1]), p);
-                canvas.restore();
+            // height map: a blurred picture of the digits, redrawn only when they change
+            String now = t + (int) h + "," + (int) (anim * 60) + "," + drift + "," + (int) sw + "," + getWidth();
+            if (height == null || !now.equals(key)) {
+                key = now;
+                height = Bitmap.createBitmap(getWidth() / 2, Math.max(1, getHeight() / 2), Bitmap.Config.ARGB_8888);
+                Canvas soft = new Canvas(height);
+                soft.scale(.5f, .5f);
+                Paint white = new Paint(Paint.ANTI_ALIAS_FLAG);
+                white.setColor(Color.WHITE);
+                white.setMaskFilter(new BlurMaskFilter(Math.max(1f, sw * .17f), BlurMaskFilter.Blur.NORMAL));
+                soft.drawPath(shape, white);
             }
+            Matrix big = new Matrix();
+            big.setScale(2f, 2f);
+            BitmapShader mask = new BitmapShader(height, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            mask.setLocalMatrix(big);
+            Matrix place = new Matrix();
+            place.setScale(backW / (float) backdrop.getWidth(), backH / (float) backdrop.getHeight());
+            place.postTranslate(-at[0], -at[1]);
+            BitmapShader wall = new BitmapShader(backdrop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            wall.setLocalMatrix(place);
+            if (glass == null) glass = new RuntimeShader(AGSL);
+            glass.setInputShader("wall", wall);
+            glass.setInputShader("mask", mask);
+            glass.setFloatUniform("depth", sw * 1.5f);
+            glass.setFloatUniform("tint", Color.red(color) / 255f, Color.green(color) / 255f,
+                Color.blue(color) / 255f, color == Color.WHITE ? .12f : .35f);
+            p.setColor(Color.BLACK);
+            p.setShader(glass);
+            canvas.drawPath(shape, p);
+            p.setShader(null);
+        } else {
+            p.setColor(alpha(170));
+            canvas.drawPath(shape, p);
         }
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(alpha(backdrop != null ? 75 : 170));
-        canvas.drawPath(shape, p);
-        // thickness: soft light on the upper left edge, soft shade on the lower right
+        canvas.restore();
+
+        Paint date = new Paint(Paint.ANTI_ALIAS_FLAG);
+        date.setColor(Color.WHITE);
+        date.setTextSize(getWidth() * 0.052f);
+        date.setTextAlign(Paint.Align.CENTER);
+        date.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        date.setShadowLayer(8f, 0f, 2f, 0x66000000);
+        canvas.drawText(DateFormat.format("EEE, d MMMM", new Date()).toString(),
+            getWidth() / 2f, getWidth() * 0.06f, date);
         p.setStyle(Paint.Style.STROKE);
-        float e = sw * .22f;
-        p.setStrokeWidth(e);
-        p.setMaskFilter(new BlurMaskFilter(e * .6f, BlurMaskFilter.Blur.NORMAL));
-        canvas.save();
-        canvas.translate(e * .45f, e * .45f);
-        p.setColor(alpha(235));
-        canvas.drawPath(shape, p);
-        canvas.restore();
-        canvas.save();
-        canvas.translate(-e * .45f, -e * .45f);
-        p.setColor(0x55001030);
-        canvas.drawPath(shape, p);
-        canvas.restore();
-        p.setMaskFilter(null);
-        canvas.restore();
 
         p.setStrokeWidth(Math.max(2f, sw * .06f));
         p.setColor(Color.WHITE);
