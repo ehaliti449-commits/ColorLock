@@ -7,6 +7,7 @@ import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.*;
 
@@ -14,7 +15,10 @@ import android.widget.*;
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private boolean enabled, hide, editor;
-    private int y, height, width, stroke, color;
+    private int y, height, width, stroke, color, look;
+    private Bitmap current;          // the wallpaper in use, read with root
+    private View sheet, phoneView;
+    private float downX, downY;
     private Bitmap wall;        // null = keep the current wallpaper
     private FrameLayout frame;
     private GlassClock clock;
@@ -41,14 +45,27 @@ public class MainActivity extends Activity {
         width = prefs.getInt("width", 94);
         stroke = prefs.getInt("stroke", 13);
         color = prefs.getInt("color", Color.WHITE);
+        look = prefs.getInt("look", 0);
         build();
+        new Thread(() -> {
+            for (String name : new String[]{"wallpaper_lock_orig", "wallpaper_lock", "wallpaper_orig", "wallpaper"}) {
+                try {
+                    Process su = Runtime.getRuntime().exec(new String[]{"su", "-c", "cat /data/system/users/0/" + name});
+                    Bitmap b = BitmapFactory.decodeStream(su.getInputStream());
+                    if (b != null) {
+                        runOnUiThread(() -> { current = b; build(); });
+                        return;
+                    }
+                } catch (Exception ignored) {}
+            }
+        }).start();
     }
 
     private void build() {
         density = getResources().getDisplayMetrics().density;
         int sw = getResources().getDisplayMetrics().widthPixels;
         int sh = getResources().getDisplayMetrics().heightPixels;
-        int ph = (int) (sh * 0.56f), pw = (int) (ph * 9 / 19.5f);
+        int ph = (int) (sh * 0.66f), pw = (int) (ph * 9 / 19.5f);
         scale = pw / (float) sw;
 
         LinearLayout root = column();
@@ -70,7 +87,7 @@ public class MainActivity extends Activity {
         bg.setStroke(px(1), 0x66FFFFFF);
         phone.setBackground(bg);
         clock = new GlassClock(this);
-        Bitmap sky = wall != null ? Bitmap.createScaledBitmap(wall, pw, ph, true) : art(0, pw, ph);
+        Bitmap sky = wall != null ? crop(wall, pw, ph) : current != null ? crop(current, pw, ph) : art(0, pw, ph);
         ImageView picture = new ImageView(this);
         picture.setImageBitmap(sky);
         picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -91,7 +108,9 @@ public class MainActivity extends Activity {
         card.setCornerRadius(px(26));
         scroll.setBackground(card);
         scroll.setPadding(px(16), px(8), px(16), px(8));
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        sheet = scroll;
+        phoneView = phone;
+        root.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout tools = new LinearLayout(this);
         tools.setPadding(0, px(12), 0, 0);
@@ -111,14 +130,33 @@ public class MainActivity extends Activity {
             item.setOnClickListener(v -> {
                 select(dots, tab);
                 show(tab);
-                panel.setTranslationY(px(40));
-                panel.setAlpha(0f);
-                panel.animate().translationY(0).alpha(1f).setDuration(220);
+                open();
             });
             tools.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(tools);
-        setContentView(root);
+        frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.BLACK);
+        frame.addView(root);
+        FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-1, (int) (sh * 0.34f), Gravity.BOTTOM);
+        bottom.setMargins(px(8), 0, px(8), px(8));
+        sheet.setVisibility(View.GONE);
+        frame.addView(sheet, bottom);
+        setContentView(frame);
+        // swipe the preview for the next clock style, tap to edit or to close the panel
+        phone.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) { downX = e.getX(); downY = e.getY(); }
+            if (e.getAction() == MotionEvent.ACTION_UP) {
+                float dx = e.getX() - downX;
+                if (Math.abs(dx) > px(40)) {
+                    look = (look + (dx < 0 ? 1 : 3)) % 4;
+                    preview();
+                    clock.play(true);
+                } else if (sheet.getVisibility() == View.VISIBLE) close();
+                else if (Math.abs(e.getY() - downY) < px(20)) { show(0); open(); }
+            }
+            return true;
+        });
         select(dots, 0);
         show(0);
         preview();
@@ -177,6 +215,7 @@ public class MainActivity extends Activity {
                         getResources().getDisplayMetrics().heightPixels);
                     build();
                     show(4);
+                    open();
                 }
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(70), px(140));
@@ -206,7 +245,8 @@ public class MainActivity extends Activity {
     private void show(int tab) {
         panel.removeAllViews();
         if (tab == 0) {
-            toggle("Glass clock", enabled, on -> enabled = on);
+            panel.addView(label("Swipe the preview to change the clock style", 13));
+            toggle("Flowix clock", enabled, on -> enabled = on);
             toggle("Hide Samsung clock", hide, on -> hide = on);
             toggle("Long press opens this editor", editor, on -> editor = on);
         } else if (tab == 1) {
@@ -237,18 +277,47 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void open() {
+        if (sheet.getVisibility() == View.VISIBLE) return;
+        sheet.setVisibility(View.VISIBLE);
+        sheet.setTranslationY(px(400));
+        sheet.animate().translationY(0).setDuration(260);
+        phoneView.setPivotX(phoneView.getWidth() / 2f);
+        phoneView.setPivotY(0);
+        phoneView.post(() -> {
+            phoneView.setPivotX(phoneView.getWidth() / 2f);
+            phoneView.animate().scaleX(.72f).scaleY(.72f).setDuration(260);
+        });
+    }
+
+    private void close() {
+        sheet.animate().translationY(px(400)).setDuration(220).withEndAction(() -> sheet.setVisibility(View.GONE));
+        phoneView.animate().scaleX(1f).scaleY(1f).setDuration(220);
+    }
+
+    private static Bitmap crop(Bitmap b, int w, int h) {
+        float z = Math.max(w / (float) b.getWidth(), h / (float) b.getHeight());
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Matrix m = new Matrix();
+        m.setScale(z, z);
+        m.postTranslate((w - b.getWidth() * z) / 2, (h - b.getHeight() * z) / 2);
+        new Canvas(out).drawBitmap(b, m, new Paint(Paint.FILTER_BITMAP_FLAG));
+        return out;
+    }
+
     private void preview() {
         clock.getLayoutParams().height = (int) (height * density * scale);
         clock.requestLayout();
         clock.setTranslationY(y * density * scale);
         clock.style(width, stroke, color);
+        clock.look(look);
         clock.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void apply() {
         prefs.edit().putBoolean("enabled", enabled).putBoolean("hide", hide).putBoolean("editor", editor).putInt("y", y)
             .putInt("height", height).putInt("width", width).putInt("stroke", stroke)
-            .putInt("color", color).commit();
+            .putInt("color", color).putInt("look", look).commit();
         if (wall != null) {
             try {
                 android.app.WallpaperManager.getInstance(this)

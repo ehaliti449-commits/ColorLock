@@ -11,6 +11,8 @@ import java.util.Date;
 public class GlassClock extends View {
     private float widthPct = 0.94f, strokePct = 0.2f;
     private int color = Color.WHITE;
+    private int look;                 // 0 glass, 1 bold glass, 2 solid, 3 outline
+    public void look(int n) { look = n; invalidate(); }
     private int limit = Integer.MAX_VALUE;
     private Bitmap backdrop;          // small copy of the wallpaper: upscaling it frosts it
     private boolean fixed;            // true for the editor preview
@@ -148,9 +150,15 @@ public class GlassClock extends View {
         // a shorter clock also gets narrower, so it shrinks as one piece
         float fit = 0.55f + 0.45f * tall / Math.max(1, getHeight());
         float cell = getWidth() * widthPct / 4.4f * fit, gap = cell * 0.4f;
-        float sw = cell * strokePct, w = cell * 0.8f, h = tall - sw - 8 - getWidth() * 0.09f;
+        float sw = cell * Math.min(.34f, strokePct * (look == 1 ? 1.7f : 1f)), w = cell * 0.8f, h = tall - sw - 8 - getWidth() * 0.09f;
         float x = (getWidth() - n * cell - gap) / 2f;
         Path all = new Path();
+        for (int i = 0; i < n; i++) {
+                int fromEnd = n - 1 - i;
+                float col = fromEnd == 0 || fromEnd == 2 ? 1 : 0;
+                float row = fromEnd < 2 ? half + sw * 1.6f : 0;
+                all.addPath(digit(t.charAt(i) - '0', big * .7f, half), left + col * big + big * .15f, row);
+            }
         for (int i = 0; i < n; i++) {
             if (i == n - 2) {
                 float mid = x + gap / 2;
@@ -184,14 +192,24 @@ public class GlassClock extends View {
         RectF box = new RectF();
         shape.computeBounds(box, true);
 
+        // the date is part of the same glass shape as the digits
+        String day = DateFormat.format("EEE, d MMMM", new Date()).toString();
+        Paint words = new Paint(Paint.ANTI_ALIAS_FLAG);
+        words.setTextSize(getWidth() * 0.062f);
+        words.setTextAlign(Paint.Align.CENTER);
+        words.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        Path letters = new Path();
+        words.getTextPath(day, 0, day.length(), getWidth() / 2f, getWidth() * 0.065f, letters);
+        shape.op(letters, Path.Op.UNION);
+
         canvas.save();
         canvas.clipPath(shape);
         p.setStyle(Paint.Style.FILL);
-        if (backdrop != null) {
+        if (look < 2 && backdrop != null) {
             int[] at = new int[2];
             if (fixed) at[1] = (int) getTranslationY(); else getLocationOnScreen(at);
             // height map: a blurred picture of the digits, redrawn only when they change
-            String now = t + (int) h + "," + (int) (anim * 60) + "," + drift + "," + (int) sw + "," + getWidth();
+            String now = t + (int) h + "," + (int) (anim * 60) + "," + drift + "," + (int) sw + "," + getWidth() + day + look;
             if (height == null || !now.equals(key)) {
                 key = now;
                 height = Bitmap.createBitmap(getWidth() / 2, Math.max(1, getHeight() / 2), Bitmap.Config.ARGB_8888);
@@ -221,23 +239,15 @@ public class GlassClock extends View {
             p.setShader(glass);
             canvas.drawPath(shape, p);
             p.setShader(null);
-        } else {
-            p.setColor(alpha(170));
+        } else if (look != 3) {
+            p.setColor(alpha(look == 2 ? 235 : 170));
             canvas.drawPath(shape, p);
         }
         canvas.restore();
 
-        Paint date = new Paint(Paint.ANTI_ALIAS_FLAG);
-        date.setColor(Color.WHITE);
-        date.setTextSize(getWidth() * 0.052f);
-        date.setTextAlign(Paint.Align.CENTER);
-        date.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        date.setShadowLayer(8f, 0f, 2f, 0x66000000);
-        canvas.drawText(DateFormat.format("EEE, d MMMM", new Date()).toString(),
-            getWidth() / 2f, getWidth() * 0.06f, date);
         p.setStyle(Paint.Style.STROKE);
 
-        p.setStrokeWidth(Math.max(2f, sw * .06f));
+        p.setStrokeWidth(Math.max(2f, sw * (look == 3 ? .14f : .06f)));
         p.setColor(Color.WHITE);
         p.setShader(new LinearGradient(0, 0, getWidth(), getHeight(),
             new int[]{alpha(255), alpha(120), alpha(235)}, null, Shader.TileMode.CLAMP));
