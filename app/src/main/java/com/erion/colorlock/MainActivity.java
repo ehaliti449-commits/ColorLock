@@ -36,16 +36,22 @@ public class MainActivity extends Activity {
         load();
     }
 
+    private SharedPreferences source;   // the saved look being edited
+    private int setId;
+
     private void load() {
-        enabled = prefs.getBoolean("enabled", true);
-        hide = prefs.getBoolean("hide", true);
-        editor = prefs.getBoolean("editor", true);
-        y = prefs.getInt("y", 120);
-        height = prefs.getInt("height", 400);
-        width = prefs.getInt("width", 94);
-        stroke = prefs.getInt("stroke", 18);
-        color = prefs.getInt("color", Color.WHITE);
-        look = prefs.getInt("look", 0);
+        setId = getIntent().getIntExtra("set", 0);
+        source = setId > 0 ? getSharedPreferences("set_" + setId, MODE_PRIVATE) : prefs;
+        if (setId > 0) wall = BitmapFactory.decodeFile(SetsActivity.wallpaper(this, setId).getPath());
+        enabled = source.getBoolean("enabled", true);
+        hide = source.getBoolean("hide", true);
+        editor = source.getBoolean("editor", true);
+        y = source.getInt("y", 120);
+        height = source.getInt("height", 400);
+        width = source.getInt("width", 94);
+        stroke = source.getInt("stroke", 18);
+        color = source.getInt("color", Color.WHITE);
+        look = source.getInt("look", 0);
         build();
         new Thread(() -> {
             for (String name : new String[]{"wallpaper_lock_orig", "wallpaper_lock", "wallpaper_orig", "wallpaper"}) {
@@ -68,7 +74,7 @@ public class MainActivity extends Activity {
     private int previewH;
 
     private void build() {
-        battery = prefs.getBoolean("battery", false);
+        battery = source.getBoolean("battery", false);
         density = getResources().getDisplayMetrics().density;
         int sw = getResources().getDisplayMetrics().widthPixels;
         int sh = getResources().getDisplayMetrics().heightPixels;
@@ -222,60 +228,51 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Original wallpapers, painted in code. */
     private static Bitmap art(int n, int w, int h) {
-        int[][] set = {
-            {0xFF1557B8, 0xFF7FB4EA, 0xFF2B3548}, {0xFF2A0A5E, 0xFF8A2BE2, 0xFFFFC83D},
-            {0xFF031B34, 0xFF0E8C73, 0xFF7CFF6B}, {0xFF1B1035, 0xFFE8567C, 0xFFFFB56B},
-            {0xFF000000, 0xFF10204A, 0xFF3D7BFF}, {0xFF0B3D4A, 0xFF3FC1C9, 0xFFF5F0C9}};
-        int[] c = set[n];
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new LinearGradient(0, 0, w * .3f, h, c[0], c[1], Shader.TileMode.CLAMP));
-        cv.drawRect(0, 0, w, h, p);
-        for (int i = 0; i < 3; i++) {
-            float top = h * (.45f + .16f * i);
-            Path wave = new Path();
-            wave.moveTo(0, top + h * .1f);
-            wave.cubicTo(w * .3f, top - h * .12f, w * .65f, top + h * .18f, w, top - h * .08f);
-            wave.lineTo(w, h);
-            wave.lineTo(0, h);
-            p.setShader(new LinearGradient(0, top, w, h, (c[2] & 0xFFFFFF) | 0xCC000000,
-                (c[i % 2] & 0xFFFFFF) | 0xEE000000, Shader.TileMode.CLAMP));
-            cv.drawPath(wave, p);
-        }
-        return b;
+        return Art.still(n, w, h);
     }
 
+    private boolean moving;     // gallery shows live wallpapers
+
     private void gallery() {
-        LinearLayout row = new LinearLayout(this);
-        for (int i = 0; i <= 6; i++) {
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setGravity(Gravity.CENTER);
+        tabs.addView(pill("Still", moving ? 0xFF3A3A3C : 0xFF2F7CF6, v -> { moving = false; show(2); }));
+        tabs.addView(pill("Live", moving ? 0xFF2F7CF6 : 0xFF3A3A3C, v -> { moving = true; show(2); }));
+        tabs.addView(pill("My photo", 0xFF3A3A3C, v ->
+            startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 1)));
+        panel.addView(tabs);
+        int w = (getResources().getDisplayMetrics().widthPixels - px(72)) / 3, h = w * 2;
+        LinearLayout row = null;
+        for (int i = 0; i < Art.COUNT; i++) {
             final int n = i;
-            View tile;
-            if (i < 6) {
-                ImageView v = new ImageView(this);
-                v.setImageBitmap(art(i, px(70), px(140)));
-                tile = v;
-            } else tile = pill("My photo", 0xFF3A3A3C, null);
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER);
+                panel.addView(row);
+            }
+            ImageView tile = new ImageView(this);
+            tile.setImageBitmap(Art.still(n, w, h));
+            GradientDrawable round = new GradientDrawable();
+            round.setCornerRadius(px(16));
+            tile.setBackground(round);
+            tile.setClipToOutline(true);
             tile.setOnClickListener(v -> {
-                if (n == 6) {
-                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 1);
+                if (moving) {
+                    getSharedPreferences("live", MODE_PRIVATE).edit().putInt("style", n).commit();
+                    startActivity(new Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                        .putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                            new android.content.ComponentName(this, LiveService.class)));
                 } else {
-                    wall = art(n, getResources().getDisplayMetrics().widthPixels,
+                    wall = Art.still(n, getResources().getDisplayMetrics().widthPixels,
                         getResources().getDisplayMetrics().heightPixels);
                     build();
-                    show(2);
-                    open();
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(70), px(140));
-            lp.setMargins(px(4), px(8), px(4), px(8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
+            lp.setMargins(px(4), px(4), px(4), px(4));
             row.addView(tile, lp);
         }
-        HorizontalScrollView h = new HorizontalScrollView(this);
-        h.addView(row);
-        panel.addView(h);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -374,6 +371,18 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean("enabled", enabled).putBoolean("hide", hide).putBoolean("editor", editor).putInt("y", y)
             .putInt("height", height).putInt("width", width).putInt("stroke", stroke)
             .putInt("color", color).putInt("look", look).putBoolean("battery", battery).commit();
+        if (setId > 0) {
+            SetsActivity.copy(prefs, source);
+            getSharedPreferences("sets", MODE_PRIVATE).edit().putInt("active", setId).commit();
+            Bitmap keep = wall != null ? wall : current;
+            if (keep != null) {
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(SetsActivity.wallpaper(this, setId))) {
+                    keep.compress(Bitmap.CompressFormat.JPEG, 92, out);
+                } catch (java.io.IOException e) {
+                    Toast.makeText(this, "Wallpaper not saved in this look", Toast.LENGTH_SHORT).show();
+                }
+            }
+        }
         if (wall != null) {
             try {
                 android.app.WallpaperManager.getInstance(this)

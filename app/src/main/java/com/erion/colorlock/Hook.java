@@ -31,7 +31,7 @@ public class Hook implements IXposedHookLoadPackage {
                         if (!new XSharedPreferences("com.erion.colorlock", "settings").getBoolean("editor", true)) return;
                         try {
                             ((Context) m.args[0]).startActivity(new Intent()
-                                .setClassName("com.erion.colorlock", "com.erion.colorlock.MainActivity")
+                                .setClassName("com.erion.colorlock", "com.erion.colorlock.SetsActivity")
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                             m.setResult(null);
                         } catch (Throwable t) { log("own editor failed, stock opens: " + t); }
@@ -61,7 +61,7 @@ public class Hook implements IXposedHookLoadPackage {
                     if (what.matches(".*(dressroom|wallpaper|lockscreen|editor).*")) log("start " + what);
                     XSharedPreferences prefs = new XSharedPreferences("com.erion.colorlock", "settings");
                     if (!what.contains("dressroom") || !prefs.getBoolean("editor", true)) return;
-                    i.setComponent(new ComponentName("com.erion.colorlock", "com.erion.colorlock.MainActivity"));
+                    i.setComponent(new ComponentName("com.erion.colorlock", "com.erion.colorlock.SetsActivity"));
                     i.setPackage(null);
                     i.setAction(Intent.ACTION_MAIN);
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
