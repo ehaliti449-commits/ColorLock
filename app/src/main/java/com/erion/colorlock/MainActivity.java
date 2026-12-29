@@ -1,8 +1,9 @@
 package com.erion.colorlock;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
+import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -14,6 +15,8 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private boolean enabled, hide, editor;
     private int y, height, width, stroke, color;
+    private Bitmap wall;        // null = keep the current wallpaper
+    private FrameLayout frame;
     private GlassClock clock;
     private LinearLayout panel;
     private float scale, density;
@@ -75,11 +78,12 @@ public class MainActivity extends Activity {
         date.setTranslationY(ph * 0.09f);
         phone.addView(date, new FrameLayout.LayoutParams(-1, -2));
         clock = new GlassClock(this);
-        android.graphics.Bitmap sky = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
-        GradientDrawable paint = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0xFF1557B8, 0xFF7FB4EA, 0xFF2B3548});
-        paint.setBounds(0, 0, pw, ph);
-        paint.draw(new android.graphics.Canvas(sky));
+        Bitmap sky = wall != null ? Bitmap.createScaledBitmap(wall, pw, ph, true) : art(0, pw, ph);
+        ImageView picture = new ImageView(this);
+        picture.setImageBitmap(sky);
+        picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        phone.addView(picture, 0, new FrameLayout.LayoutParams(-1, -1));
+        phone.setClipToOutline(true);
         clock.backdrop(sky);
         phone.addView(clock, new FrameLayout.LayoutParams(pw, 1));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(pw, ph);
@@ -90,49 +94,120 @@ public class MainActivity extends Activity {
         panel = column();
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
+        GradientDrawable card = new GradientDrawable();
+        card.setColor(0xFF1C1C1E);
+        card.setCornerRadius(px(26));
+        scroll.setBackground(card);
+        scroll.setPadding(px(16), px(8), px(16), px(8));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout tools = new LinearLayout(this);
-        String[] names = {"Clock", "Size", "Position", "Color"};
+        tools.setPadding(0, px(12), 0, 0);
+        String[] names = {"Clock", "Size", "Position", "Color", "Wallpaper"};
+        int[] icons = {R.drawable.t_clock, R.drawable.t_size, R.drawable.t_move, R.drawable.t_color, R.drawable.t_wall};
+        View[] dots = new View[names.length];
         for (int i = 0; i < names.length; i++) {
             final int tab = i;
-            tools.addView(pill(names[i], 0xFF2C2C2E, v -> show(tab)), new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout item = column();
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            ImageView dot = new ImageView(this);
+            dot.setImageResource(icons[i]);
+            dot.setPadding(px(13), px(13), px(13), px(13));
+            dots[i] = dot;
+            item.addView(dot, new LinearLayout.LayoutParams(px(52), px(52)));
+            item.addView(label(names[i], 11));
+            item.setOnClickListener(v -> {
+                select(dots, tab);
+                show(tab);
+                panel.setTranslationY(px(40));
+                panel.setAlpha(0f);
+                panel.animate().translationY(0).alpha(1f).setDuration(220);
+            });
+            tools.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(tools);
         setContentView(root);
+        select(dots, 0);
         show(0);
         preview();
     }
 
-    private void show(int tab) {
-        panel.removeAllViews();
-        if (tab == 0) {
-            toggle("Glass clock", enabled, on -> enabled = on);
-            toggle("Hide Samsung clock", hide, on -> hide = on);
-            toggle("Long press opens this editor", editor, on -> editor = on);
-        } else if (tab == 1) {
-            slider("Height", 100, 450, height, n -> height = n);
-            slider("Width", 60, 100, width, n -> width = n);
-            slider("Thickness", 8, 34, stroke, n -> stroke = n);
-        } else if (tab == 2) {
-            slider("Position from top", 40, 400, y, n -> y = n);
-        } else {
-            LinearLayout row = new LinearLayout(this);
-            int[] colors = {Color.WHITE, 0xFFFFD27F, 0xFF9FE8FF, 0xFFFF9EC4, 0xFFB6FF9E, 0xFF000000};
-            for (int c : colors) {
-                View dot = new View(this);
-                GradientDrawable d = new GradientDrawable();
-                d.setShape(GradientDrawable.OVAL);
-                d.setColor(c);
-                d.setStroke(px(2), Color.GRAY);
-                dot.setBackground(d);
-                dot.setOnClickListener(v -> { color = c; preview(); });
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(40), px(40));
-                p.setMargins(px(6), px(16), px(6), px(16));
-                row.addView(dot, p);
-            }
-            row.setGravity(Gravity.CENTER);
-            panel.addView(row);
+    private void select(View[] dots, int tab) {
+        for (int i = 0; i < dots.length; i++) {
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(i == tab ? 0xFF2F7CF6 : 0xFF2C2C2E);
+            dots[i].setBackground(d);
+        }
+    }
+
+    /** Original wallpapers, painted in code. */
+    private static Bitmap art(int n, int w, int h) {
+        int[][] set = {
+            {0xFF1557B8, 0xFF7FB4EA, 0xFF2B3548}, {0xFF2A0A5E, 0xFF8A2BE2, 0xFFFFC83D},
+            {0xFF031B34, 0xFF0E8C73, 0xFF7CFF6B}, {0xFF1B1035, 0xFFE8567C, 0xFFFFB56B},
+            {0xFF000000, 0xFF10204A, 0xFF3D7BFF}, {0xFF0B3D4A, 0xFF3FC1C9, 0xFFF5F0C9}};
+        int[] c = set[n];
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, w * .3f, h, c[0], c[1], Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        for (int i = 0; i < 3; i++) {
+            float top = h * (.45f + .16f * i);
+            Path wave = new Path();
+            wave.moveTo(0, top + h * .1f);
+            wave.cubicTo(w * .3f, top - h * .12f, w * .65f, top + h * .18f, w, top - h * .08f);
+            wave.lineTo(w, h);
+            wave.lineTo(0, h);
+            p.setShader(new LinearGradient(0, top, w, h, (c[2] & 0xFFFFFF) | 0xCC000000,
+                (c[i % 2] & 0xFFFFFF) | 0xEE000000, Shader.TileMode.CLAMP));
+            cv.drawPath(wave, p);
+        }
+        return b;
+    }
+
+    private void gallery() {
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i <= 6; i++) {
+            final int n = i;
+            View tile;
+            if (i < 6) {
+                ImageView v = new ImageView(this);
+                v.setImageBitmap(art(i, px(70), px(140)));
+                tile = v;
+            } else tile = pill("My photo", 0xFF3A3A3C, null);
+            tile.setOnClickListener(v -> {
+                if (n == 6) {
+                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 1);
+                } else {
+                    wall = art(n, getResources().getDisplayMetrics().widthPixels,
+                        getResources().getDisplayMetrics().heightPixels);
+                    build();
+                    show(4);
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(70), px(140));
+            lp.setMargins(px(4), px(8), px(4), px(8));
+            row.addView(tile, lp);
+        }
+        HorizontalScrollView h = new HorizontalScrollView(this);
+        h.addView(row);
+        panel.addView(h);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            wall = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), data.getData()),
+                (dec, info, src) -> {
+                    dec.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    int big = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                    if (big > 2800) dec.setTargetSampleSize(big / 2800 + 1);
+                });
+            build();
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not open that picture", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -148,6 +223,14 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean("enabled", enabled).putBoolean("hide", hide).putBoolean("editor", editor).putInt("y", y)
             .putInt("height", height).putInt("width", width).putInt("stroke", stroke)
             .putInt("color", color).commit();
+        if (wall != null) {
+            try {
+                android.app.WallpaperManager.getInstance(this)
+                    .setBitmap(wall, null, true, android.app.WallpaperManager.FLAG_LOCK);
+            } catch (Exception e) {
+                Toast.makeText(this, "Wallpaper not set: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        }
         try {
             Runtime.getRuntime().exec(new String[]{"su", "-c", "killall com.android.systemui"});
             Toast.makeText(this, "Applied", Toast.LENGTH_SHORT).show();

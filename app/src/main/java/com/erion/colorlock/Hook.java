@@ -24,6 +24,21 @@ public class Hook implements IXposedHookLoadPackage {
         if (!p.packageName.equals("com.android.systemui")) return;
         replaceEditor();
         try {
+            XposedBridge.hookAllMethods(XposedHelpers.findClass(
+                "com.android.systemui.keyguard.KeyguardEditModeControllerImpl", p.classLoader),
+                "startEditActivity", new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam m) {
+                        if (!new XSharedPreferences("com.erion.colorlock", "settings").getBoolean("editor", true)) return;
+                        try {
+                            ((Context) m.args[0]).startActivity(new Intent()
+                                .setClassName("com.erion.colorlock", "com.erion.colorlock.MainActivity")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                            m.setResult(null);
+                        } catch (Throwable t) { log("own editor failed, stock opens: " + t); }
+                    }
+                });
+        } catch (Throwable t) { log("editor hook failed: " + t); }
+        try {
             Class<?> manager = XposedHelpers.findClass(
                 "com.android.systemui.facewidget.plugin.PluginFaceWidgetManager", p.classLoader);
             XposedBridge.hookAllMethods(manager, "onPluginConnected", new XC_MethodHook() {
