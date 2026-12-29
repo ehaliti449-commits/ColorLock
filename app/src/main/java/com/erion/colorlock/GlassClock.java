@@ -31,7 +31,10 @@ public class GlassClock extends View {
         + "  float shine = pow(max(dot(n, normalize(float3(-0.5, -0.7, 0.55))), 0.0), 14.0);"
         + "  float back = pow(max(dot(n, normalize(float3(0.5, 0.7, 0.55))), 0.0), 14.0);"
         + "  c = mix(c * 1.06, tint.rgb, tint.a);"
-        + "  c += shine * 0.75 + back * 0.4 + length(slope) * 0.25;"
+        + "  float inside = mask.eval(p).a;"
+        + "  float rim = 1.0 - smoothstep(0.45, 0.95, inside);"
+        + "  c *= 1.0 - 0.16 * smoothstep(0.55, 0.75, inside) * (1.0 - smoothstep(0.75, 0.95, inside));"
+        + "  c += shine * 0.85 + back * 0.5 + rim * rim * 0.45;"
         + "  return half4(c, 1.0);"
         + "}";
     private String shown = "", before = "";
@@ -93,7 +96,7 @@ public class GlassClock extends View {
     private void set(Bitmap full, int w, int h) {
         backW = w;
         backH = h;
-        backdrop = Bitmap.createScaledBitmap(full, Math.max(1, w / 3), Math.max(1, h / 3), true);
+        backdrop = Bitmap.createScaledBitmap(full, Math.max(1, w * 2 / 3), Math.max(1, h * 2 / 3), true);
         postInvalidate();
     }
 
@@ -154,12 +157,6 @@ public class GlassClock extends View {
         float x = (getWidth() - n * cell - gap) / 2f;
         Path all = new Path();
         for (int i = 0; i < n; i++) {
-                int fromEnd = n - 1 - i;
-                float col = fromEnd == 0 || fromEnd == 2 ? 1 : 0;
-                float row = fromEnd < 2 ? half + sw * 1.6f : 0;
-                all.addPath(digit(t.charAt(i) - '0', big * .7f, half), left + col * big + big * .15f, row);
-            }
-        for (int i = 0; i < n; i++) {
             if (i == n - 2) {
                 float mid = x + gap / 2;
                 all.moveTo(mid, h * 0.35f); all.lineTo(mid, h * 0.351f);
@@ -203,6 +200,15 @@ public class GlassClock extends View {
         shape.op(letters, Path.Op.UNION);
 
         canvas.save();
+        canvas.clipOutPath(shape);
+        canvas.translate(0, sw * .18f);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x40000814);
+        p.setMaskFilter(new BlurMaskFilter(Math.max(1f, sw * .3f), BlurMaskFilter.Blur.NORMAL));
+        canvas.drawPath(shape, p);
+        p.setMaskFilter(null);
+        canvas.restore();
+        canvas.save();
         canvas.clipPath(shape);
         p.setStyle(Paint.Style.FILL);
         if (look < 2 && backdrop != null) {
@@ -217,22 +223,24 @@ public class GlassClock extends View {
                 soft.scale(.5f, .5f);
                 Paint white = new Paint(Paint.ANTI_ALIAS_FLAG);
                 white.setColor(Color.WHITE);
-                white.setMaskFilter(new BlurMaskFilter(Math.max(1f, sw * .17f), BlurMaskFilter.Blur.NORMAL));
+                white.setMaskFilter(new BlurMaskFilter(Math.max(1f, sw * .24f), BlurMaskFilter.Blur.NORMAL));
                 soft.drawPath(shape, white);
             }
             Matrix big = new Matrix();
             big.setScale(2f, 2f);
             BitmapShader mask = new BitmapShader(height, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             mask.setLocalMatrix(big);
+            mask.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
             Matrix place = new Matrix();
             place.setScale(backW / (float) backdrop.getWidth(), backH / (float) backdrop.getHeight());
             place.postTranslate(-at[0], -at[1]);
             BitmapShader wall = new BitmapShader(backdrop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             wall.setLocalMatrix(place);
+            wall.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
             if (glass == null) glass = new RuntimeShader(AGSL);
             glass.setInputShader("wall", wall);
             glass.setInputShader("mask", mask);
-            glass.setFloatUniform("depth", sw * 1.5f);
+            glass.setFloatUniform("depth", sw * 2.6f);
             glass.setFloatUniform("tint", Color.red(color) / 255f, Color.green(color) / 255f,
                 Color.blue(color) / 255f, color == Color.WHITE ? .12f : .35f);
             p.setColor(Color.BLACK);

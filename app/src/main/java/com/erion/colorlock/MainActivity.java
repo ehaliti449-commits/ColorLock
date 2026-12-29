@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
         y = prefs.getInt("y", 120);
         height = prefs.getInt("height", 400);
         width = prefs.getInt("width", 94);
-        stroke = prefs.getInt("stroke", 13);
+        stroke = prefs.getInt("stroke", 18);
         color = prefs.getInt("color", Color.WHITE);
         look = prefs.getInt("look", 0);
         build();
