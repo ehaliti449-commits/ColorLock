@@ -24,6 +24,7 @@ public class Hook implements IXposedHookLoadPackage {
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if (!p.packageName.equals("com.android.systemui")) return;
         replaceEditor();
+        fingerprint(p.classLoader);
         try {
             XposedBridge.hookAllMethods(XposedHelpers.findClass(
                 "com.android.systemui.keyguard.KeyguardEditModeControllerImpl", p.classLoader),
@@ -126,12 +127,53 @@ public class Hook implements IXposedHookLoadPackage {
             new IntentFilter("com.erion.colorlock.RELOAD"), Context.RECEIVER_EXPORTED);
     }
 
+    private static volatile Overlay current;
+    private static Object auth;     // SystemUI's AuthController, knows where the sensor is
+
+    private void fingerprint(ClassLoader loader) {
+        try {
+            XposedBridge.hookAllConstructors(XposedHelpers.findClass(
+                "com.android.systemui.biometrics.AuthController", loader), new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam m) { auth = m.thisObject; }
+            });
+        } catch (Throwable t) { log("sensor position unavailable: " + t); }
+        XC_MethodHook touched = new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam m) {
+                final Overlay top = current;
+                if (top == null) return;
+                top.post(() -> {
+                    android.graphics.Point at = sensor();
+                    top.burst(at == null ? -1 : at.x, at == null ? -1 : at.y);
+                });
+            }
+        };
+        for (String name : new String[]{"com.android.keyguard.KeyguardSecUpdateMonitorImpl",
+                "com.android.keyguard.KeyguardUpdateMonitor"}) {
+            try {
+                XposedBridge.hookAllMethods(XposedHelpers.findClass(name, loader),
+                    "handleFingerprintAcquired", touched);
+            } catch (Throwable t) { log("no fingerprint hook in " + name); }
+        }
+    }
+
+    private static android.graphics.Point sensor() {
+        if (auth == null) return null;
+        for (String method : new String[]{"getUdfpsLocation", "getFingerprintSensorLocationInNaturalOrientation"}) {
+            try {
+                android.graphics.Point at = (android.graphics.Point) XposedHelpers.callMethod(auth, method);
+                if (at != null && at.y > 0) return at;
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+
     private void overlay(final GlassClock clock) {
         final Overlay[] top = new Overlay[1];
         final ViewTreeObserver.OnPreDrawListener l = () -> {
             if (top[0] == null) {
                 ViewGroup root = (ViewGroup) clock.getRootView();
                 top[0] = new Overlay(root.getContext(), clock);
+                current = top[0];
                 top[0].setTag("flowix_overlay");
                 root.addView(top[0], new ViewGroup.LayoutParams(-1, -1));
             }
@@ -141,7 +183,7 @@ public class Hook implements IXposedHookLoadPackage {
         };
         final BroadcastReceiver wake = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                if (top[0] != null) top[0].postDelayed(top[0]::ripple, 120);
+                
             }
         };
         clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {

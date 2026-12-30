@@ -15,10 +15,19 @@ public class Overlay extends View {
         this.glass = glass;
     }
 
-    public void ripple() {
+    private float fx = -1, fy = -1;     // sensor position on screen
+    private long last;
+
+    /** Starts a light burst at the fingerprint sensor (screen pixels, -1 if unknown). */
+    public void burst(float x, float y) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - last < 700) return;
+        last = now;
+        fx = x;
+        fy = y;
         android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
-        a.setDuration(900);
-        a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        a.setDuration(650);
+        a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f));
         a.addUpdateListener(v -> { t = (float) v.getAnimatedValue(); invalidate(); });
         a.start();
     }
@@ -30,26 +39,32 @@ public class Overlay extends View {
         p.setColor(0xE6FFFFFF);
         c.drawRoundRect(w * .33f, h - 9 * d, w * .67f, h - 5 * d, 2 * d, 2 * d, p);
         if (t >= 1f) return;
-        float x = w / 2, y = h * .79f, r = w * (.08f + .95f * t), band = w * .16f * (1 - t) + 4;
-        int fade = (int) (255 * (1 - t));
-        if (glass.backdrop != null) {       // a lens ring: the wallpaper swells as it passes
-            Path ring = new Path();
-            ring.addCircle(x, y, r + band / 2, Path.Direction.CW);
-            ring.addCircle(x, y, Math.max(1, r - band / 2), Path.Direction.CCW);
-            c.save();
-            c.clipPath(ring);
-            float z = 1f + .12f * (1 - t);
-            c.scale(z, z, x, y);
-            p.setColor(Color.BLACK);
-            p.setAlpha(fade);
-            c.drawBitmap(glass.backdrop, null, new RectF(0, 0, glass.backW, glass.backH), p);
-            c.restore();
-        }
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(band);
-        p.setShader(new RadialGradient(x, y, r + band,
-            new int[]{0, 0, (fade / 2) << 24 | 0xFFFFFF, 0},
-            new float[]{0f, Math.max(0f, (r - band) / (r + band)), r / (r + band), 1f}, Shader.TileMode.CLAMP));
+        int[] at = new int[2];
+        getLocationOnScreen(at);
+        float x = fx < 0 ? w / 2 : fx - at[0], y = fy < 0 ? h * .79f : fy - at[1];
+        float fade = 1f - t, r = 34 * d + 110 * d * t;
+        // soft glow under the finger
+        p.setShader(new RadialGradient(x, y, r, new int[]{(int) (110 * fade) << 24 | 0xBFE4FF, 0x00BFE4FF},
+            null, Shader.TileMode.CLAMP));
         c.drawCircle(x, y, r, p);
+        p.setShader(null);
+        // two thin rings
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(Color.WHITE);
+        p.setAlpha((int) (210 * fade));
+        p.setStrokeWidth(2 * d);
+        c.drawCircle(x, y, r * .72f, p);
+        p.setAlpha((int) (90 * fade));
+        p.setStrokeWidth(d);
+        c.drawCircle(x, y, r, p);
+        // fine rays flying outward
+        for (int i = 0; i < 36; i++) {
+            double angle = i * Math.PI / 18;
+            float from = r * (.85f + (i % 3) * .12f), to = from + (8 + (i % 4) * 6) * d * fade;
+            p.setAlpha((int) (170 * fade));
+            c.drawLine(x + (float) Math.cos(angle) * from, y + (float) Math.sin(angle) * from,
+                x + (float) Math.cos(angle) * to, y + (float) Math.sin(angle) * to, p);
+        }
     }
 }
