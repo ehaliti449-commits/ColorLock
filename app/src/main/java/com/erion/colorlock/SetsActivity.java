@@ -50,120 +50,145 @@ public class SetsActivity extends Activity {
     private void show() {
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        int cw = screenW * 58 / 100, ch = cw * screenH / screenW;
+        int cw = screenW * 58 / 100;
+        int ch = Math.min((int) (cw * 2.16f), screenH * 62 / 100);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(0, px(48), 0, px(16));
-        root.addView(text("Your looks", 22));
+        root.setPadding(0, px(34), 0, px(24));
+
+        TextView title = text("Your looks", 25);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, px(48));
+        titleLp.setMargins(px(20), 0, px(20), 0);
+        root.addView(title, titleLp);
 
         LinearLayout row = new LinearLayout(this);
-        row.setPadding((screenW - cw) / 2, px(24), (screenW - cw) / 2, px(24));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Math.max(px(12), (screenW - cw) / 2 - px(8)), px(18),
+            Math.max(px(12), (screenW - cw) / 2 - px(8)), px(18));
         int active = index.getInt("active", 1), last = 0;
-        for (String s : index.getString("ids", "1").split(",")) {
-            int id = Integer.parseInt(s);
-            last = Math.max(last, id);
-            row.addView(card(id, cw, ch, id == active), space(cw));
+        for (String value : index.getString("ids", "1").split(",")) {
+            try {
+                int id = Integer.parseInt(value);
+                last = Math.max(last, id);
+                row.addView(card(id, cw, ch, id == active), space(cw));
+            } catch (NumberFormatException ignored) {}
         }
+
         final int next = last + 1;
-        TextView add = text("+\nNew look", 20);
+        FrameLayout add = new FrameLayout(this);
         add.setBackground(shape(0xFF1C1C1E, 28));
+        add.setForeground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x22FFFFFF), null, shape(Color.WHITE, 28)));
+        TextView plus = text("+", 34);
+        plus.setTextColor(0xFFE8E8EA);
+        TextView addLabel = text("New look", 14);
+        addLabel.setTextColor(0xFFB8B8BD);
+        LinearLayout addContent = new LinearLayout(this);
+        addContent.setGravity(Gravity.CENTER);
+        addContent.setOrientation(LinearLayout.VERTICAL);
+        addContent.addView(plus);
+        addContent.addView(addLabel);
+        add.addView(addContent, new FrameLayout.LayoutParams(-1, -1));
         add.setOnClickListener(v -> {
             copy(settings, getSharedPreferences("set_" + next, MODE_PRIVATE));
             index.edit().putString("ids", index.getString("ids", "1") + "," + next).commit();
             edit(next);
         });
         row.addView(add, space(cw));
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.addView(row);
-        root.addView(scroll);
-        root.addView(text("Tap a look to edit it", 12));
+
+        HorizontalScrollView horizontal = new HorizontalScrollView(this);
+        horizontal.setHorizontalScrollBarEnabled(false);
+        horizontal.setClipToPadding(false);
+        horizontal.addView(row);
+        root.addView(horizontal);
+
+        TextView hint = text("Tap a look to edit it", 13);
+        hint.setTextColor(0xFFD0D0D4);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, px(38));
+        hintLp.setMargins(0, px(2), 0, px(8));
+        root.addView(hint, hintLp);
+
         studio(root);
+
         ScrollView page = new ScrollView(this);
+        page.setFillViewport(true);
         page.setBackgroundColor(Color.BLACK);
+        page.setVerticalScrollBarEnabled(false);
         page.addView(root);
         setContentView(page);
     }
 
-    // Phone-wide effects. Kept apart from the looks, so switching looks doesn't reset them.
-    // Presented as NEXT OS-inspired feature cards instead of a plain switch list.
+    // Phone-wide effects. Each row keeps the existing preference and reload behaviour,
+    // but presents the controls as one calm, full-width NEXT OS-inspired settings surface.
     private void studio(LinearLayout root) {
         final SharedPreferences extras = getSharedPreferences("extras", MODE_WORLD_READABLE);
-
-        TextView heading = text("Lock screen features", 18);
-        heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(-1, px(34));
-        headingLp.setMargins(px(20), px(8), px(20), px(8));
-        root.addView(heading, headingLp);
-
-        LinearLayout grid = new LinearLayout(this);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(px(12), px(4), px(12), px(4));
         String[][] rows = {
-            {"aod", "Always-on display", "Glass clock while the screen is dimmed", "◉"},
-            {"finger", "Fingerprint light", "Light burst when the sensor feels your finger", "✧"},
-            {"charge", "Charging animation", "Animation when you connect a charger", "ϟ"}
+            {"aod", "Always-on display", "Glass clock while the screen is dimmed"},
+            {"finger", "Fingerprint light", "Light burst when the sensor feels your finger"},
+            {"charge", "Charging animation", "Plays on the lock screen when you plug in"}
         };
-        for (int i = 0; i < rows.length; i += 2) {
-            LinearLayout line = new LinearLayout(this);
-            line.setOrientation(LinearLayout.HORIZONTAL);
-            for (int j = i; j < Math.min(i + 2, rows.length); j++) {
-                final String[] r = rows[j];
-                LinearLayout tile = new LinearLayout(this);
-                tile.setOrientation(LinearLayout.VERTICAL);
-                tile.setPadding(px(14), px(14), px(14), px(12));
-                tile.setBackground(shape(0xFF1C1C1E, 22));
-                TextView glyph = text(r[3], 23);
-                glyph.setGravity(Gravity.CENTER);
-                glyph.setTextColor(0xFF8DB7FF);
-                GradientDrawable glyphBg = shape(0xFF292B31, 16);
-                glyph.setBackground(glyphBg);
-                tile.addView(glyph, new LinearLayout.LayoutParams(px(42), px(42)));
 
-                TextView name = text(r[1], 15);
-                name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-                LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
-                nameLp.topMargin = px(12);
-                tile.addView(name, nameLp);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(shape(0xFF1C1C1E, 28));
+        panel.setPadding(px(20), px(8), px(18), px(8));
 
-                TextView description = text(r[2], 12);
-                description.setGravity(Gravity.START | Gravity.TOP);
-                description.setTextColor(0xFFB7B7BC);
-                description.setMinHeight(px(48));
-                LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(-1, -2);
-                descLp.topMargin = px(4);
-                tile.addView(description, descLp);
+        for (int i = 0; i < rows.length; i++) {
+            final String key = rows[i][0];
+            LinearLayout item = new LinearLayout(this);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setPadding(0, px(17), 0, px(17));
 
-                Switch sw = new Switch(this);
-                sw.setChecked(extras.getBoolean(r[0], true));
-                sw.setPadding(0, px(8), 0, 0);
-                tint(sw);
-                sw.setOnCheckedChangeListener((v, on) -> {
-                    extras.edit().putBoolean(r[0], on).commit();
-                    sendBroadcast(new Intent("com.erion.colorlock.RELOAD").setPackage("com.android.systemui"));
-                });
-                tile.addView(sw);
+            LinearLayout copy = new LinearLayout(this);
+            copy.setOrientation(LinearLayout.VERTICAL);
+            copy.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = text(rows[i][1], 16);
+            name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            TextView detail = text(rows[i][2], 13);
+            detail.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            detail.setTextColor(0xFFB9B9BE);
+            detail.setPadding(0, px(3), px(8), 0);
+            copy.addView(name);
+            copy.addView(detail);
+            item.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
 
-                tile.setMinimumHeight(px(190));
-                LinearLayout.LayoutParams tileLp = j == 2
-                    ? new LinearLayout.LayoutParams(-1, -2)
-                    : new LinearLayout.LayoutParams(0, -2, 1f);
-                tileLp.setMargins(px(4), px(4), px(4), px(4));
-                line.addView(tile, tileLp);
+            Switch sw = new Switch(this);
+            sw.setChecked(extras.getBoolean(key, true));
+            sw.setContentDescription(rows[i][1]);
+            tintSwitch(sw);
+            sw.setOnCheckedChangeListener((button, on) -> {
+                extras.edit().putBoolean(key, on).commit();
+                sendBroadcast(new Intent("com.erion.colorlock.RELOAD").setPackage("com.android.systemui"));
+            });
+            item.addView(sw, new LinearLayout.LayoutParams(-2, -2));
+            item.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+            panel.addView(item, new LinearLayout.LayoutParams(-1, -2));
+
+            if (i < rows.length - 1) {
+                View divider = new View(this);
+                divider.setBackgroundColor(0x22FFFFFF);
+                LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, px(1));
+                panel.addView(divider, line);
             }
-            grid.addView(line, new LinearLayout.LayoutParams(-1, -2));
         }
-        root.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(px(16), px(20), px(16), px(16));
+        root.addView(panel, lp);
     }
 
-    private void tint(Switch sw) {
+    private void tintSwitch(Switch sw) {
         int[][] states = {{android.R.attr.state_checked}, {}};
-        sw.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{0xFFFFFFFF, 0xFFD1D1D6}));
-        sw.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xFF2F7CF6, 0xFF636366}));
+        sw.setThumbTintList(new android.content.res.ColorStateList(states,
+            new int[]{0xFFFFFFFF, 0xFFD1D1D6}));
+        sw.setTrackTintList(new android.content.res.ColorStateList(states,
+            new int[]{0xFF2F7CF6, 0xFF636366}));
         sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
     }
 
