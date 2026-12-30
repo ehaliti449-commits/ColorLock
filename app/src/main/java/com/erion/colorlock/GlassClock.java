@@ -228,7 +228,7 @@ public class GlassClock extends View {
                 soft.scale(.5f, .5f);
                 Paint white = new Paint(Paint.ANTI_ALIAS_FLAG);
                 white.setColor(Color.WHITE);
-                white.setMaskFilter(new BlurMaskFilter(Math.max(1f, sw * .24f), BlurMaskFilter.Blur.NORMAL));
+                white.setMaskFilter(new BlurMaskFilter(Math.max(1f, sw * .32f), BlurMaskFilter.Blur.NORMAL));
                 soft.drawPath(shape, white);
             }
             Matrix big = new Matrix();
@@ -245,7 +245,7 @@ public class GlassClock extends View {
             if (glass == null) glass = new RuntimeShader(AGSL);
             glass.setInputShader("wall", wall);
             glass.setInputShader("mask", mask);
-            glass.setFloatUniform("depth", sw * 1.4f);
+            glass.setFloatUniform("depth", sw * .6f);
             glass.setFloatUniform("tint", Color.red(color) / 255f, Color.green(color) / 255f,
                 Color.blue(color) / 255f, color == Color.WHITE ? .24f : .4f);
             p.setColor(Color.BLACK);

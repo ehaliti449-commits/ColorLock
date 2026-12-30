@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
         density = getResources().getDisplayMetrics().density;
         int sw = getResources().getDisplayMetrics().widthPixels;
         int sh = getResources().getDisplayMetrics().heightPixels;
-        int ph = (int) (sh * 0.64f), pw = (int) (ph * 9 / 19.5f);
+        int ph = (int) (sh * 0.62f), pw = (int) (ph * 9 / 19.5f);
         scale = pw / (float) sw;
         previewH = ph;
 
@@ -89,10 +89,13 @@ public class MainActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(pill("Cancel", 0xFF3A3A3C, v -> finish()));
-        TextView title = label("Lock screen", 18);
+        TextView title = label("Lock screen", 19);
+        title.setSingleLine(true);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView undo = pill("\u21b6", 0xFF1C1C1E, v -> recreate());
-        LinearLayout.LayoutParams gapRight = new LinearLayout.LayoutParams(-2, -2);
+        ImageView undo = icon(R.drawable.t_undo, 0xFF1C1C1E, 11);
+        undo.setOnClickListener(v -> recreate());
+        LinearLayout.LayoutParams gapRight = new LinearLayout.LayoutParams(px(44), px(44));
         gapRight.setMargins(0, 0, px(8), 0);
         bar.addView(undo, gapRight);
         bar.addView(pill("Apply", 0xFF2F7CF6, v -> apply()));
@@ -101,7 +104,7 @@ public class MainActivity extends Activity {
         FrameLayout phone = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{0xFF1557B8, 0xFF7FB4EA, 0xFF2B3548});
-        bg.setCornerRadius(px(24));
+        bg.setCornerRadius(px(34));
         bg.setStroke(px(1), 0x66FFFFFF);
         phone.setBackground(bg);
         clock = new GlassClock(this);
@@ -126,23 +129,45 @@ public class MainActivity extends Activity {
         knob.setBackground(round);
         phone.addView(knob, new FrameLayout.LayoutParams(px(14), px(14)));
         slot = pill("+ Widget", 0x40FFFFFF, v -> { battery = !battery; preview(); });
+        GradientDrawable ring = new GradientDrawable();
+        ring.setColor(0x14FFFFFF);
+        ring.setCornerRadius(px(24));
+        ring.setStroke(px(1), 0x88FFFFFF);
+        slot.setBackground(ring);
+        slot.setGravity(Gravity.CENTER);
+        slot.setMinHeight(px(56));
         phone.addView(slot, new FrameLayout.LayoutParams(pw * 2 / 3, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
         int[] shortcuts = {Gravity.START, Gravity.END};
         for (int side : shortcuts) {      // where the lock screen shortcuts sit
-            View circle = new View(this);
+            ImageView circle = new ImageView(this);
+            circle.setImageResource(side == Gravity.START ? R.drawable.t_torch : R.drawable.t_cam);
+            circle.setPadding(px(11), px(11), px(11), px(11));
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
             d.setColor(0x55000000);
             d.setStroke(px(1), 0x88FFFFFF);
             circle.setBackground(d);
-            FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(px(38), px(38), Gravity.BOTTOM | side);
+            FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(px(44), px(44), Gravity.BOTTOM | side);
             at.setMargins(px(16), 0, px(16), px(18));
             phone.addView(circle, at);
         }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(pw, ph);
-        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ph);
         lp.setMargins(0, px(16), 0, px(12));
-        root.addView(phone, lp);
+        FrameLayout stage = new FrameLayout(this);
+        for (int side : new int[]{Gravity.START, Gravity.END}) {
+            View peek = new View(this);
+            GradientDrawable edge = new GradientDrawable();
+            edge.setColor(0xFF1B2233);
+            edge.setCornerRadius(px(30));
+            peek.setBackground(edge);
+            FrameLayout.LayoutParams where = new FrameLayout.LayoutParams(px(56), ph - px(56), side | Gravity.CENTER_VERTICAL);
+            where.setMargins(-px(46), 0, -px(46), 0);
+            stage.addView(peek, where);
+        }
+        stage.addView(phone, new FrameLayout.LayoutParams(pw, ph, Gravity.CENTER_HORIZONTAL));
+        stage.setClipChildren(false);
+        root.setClipChildren(false);
+        root.addView(stage, lp);
 
         panel = column();
         ScrollView scroll = new ScrollView(this);
@@ -158,27 +183,40 @@ public class MainActivity extends Activity {
 
         LinearLayout tools = new LinearLayout(this);
         tools.setPadding(0, px(12), 0, 0);
-        String[] names = {"Clock", "Widgets", "Wallpaper"};
-        int[] icons = {R.drawable.t_clock, R.drawable.t_widget, R.drawable.t_wall};
+        String[] names = {"Clock", "Widgets", "Wallpaper", "Notifications", "Depth"};
+        int[] icons = {R.drawable.t_clock, R.drawable.t_widget, R.drawable.t_wall, R.drawable.t_bell, R.drawable.t_depth};
         View[] dots = new View[names.length];
         for (int i = 0; i < names.length; i++) {
             final int tab = i;
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER_HORIZONTAL);
-            ImageView dot = new ImageView(this);
-            dot.setImageResource(icons[i]);
-            dot.setPadding(px(13), px(13), px(13), px(13));
+            ImageView dot = icon(icons[i], 0xFF2C2C2E, 15);
             dots[i] = dot;
-            item.addView(dot, new LinearLayout.LayoutParams(px(52), px(52)));
-            item.addView(label(names[i], 11));
+            item.addView(dot, new LinearLayout.LayoutParams(px(60), px(60)));
+            TextView name = label(names[i], 13);
+            name.setSingleLine(true);
+            name.setPadding(0, px(6), 0, 0);
+            item.addView(name);
             item.setOnClickListener(v -> {
+                if (tab > 2) {      // not built yet: say so instead of pretending
+                    item.setAlpha(.45f);
+                    Toast.makeText(this, tab == 3 ? "Notification styles are not built yet"
+                        : "Depth is not built yet: it needs the subject cut out of your wallpaper",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
                 select(dots, tab);
                 show(tab);
                 open();
             });
-            tools.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+            press(item);
+            if (tab > 2) item.setAlpha(.45f);
+            tools.addView(item, new LinearLayout.LayoutParams(px(88), -2));
         }
-        root.addView(tools);
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.addView(tools);
+        root.addView(strip);
         frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
         frame.addView(root);
@@ -214,7 +252,7 @@ public class MainActivity extends Activity {
             }
             return true;
         });
-        select(dots, 0);
+        select(dots, -1);
         show(0);
         preview();
     }
@@ -223,8 +261,9 @@ public class MainActivity extends Activity {
         for (int i = 0; i < dots.length; i++) {
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
-            d.setColor(i == tab ? 0xFF2F7CF6 : 0xFF2C2C2E);
+            d.setColor(i == tab ? Color.WHITE : 0xFF2C2C2E);
             dots[i].setBackground(d);
+            ((ImageView) dots[i]).setColorFilter(i == tab ? Color.BLACK : Color.WHITE);
         }
     }
 
@@ -325,7 +364,8 @@ public class MainActivity extends Activity {
         if (sheet.getVisibility() == View.VISIBLE) return;
         sheet.setVisibility(View.VISIBLE);
         sheet.setTranslationY(px(400));
-        sheet.animate().translationY(0).setDuration(260);
+        sheet.animate().translationY(0).setDuration(340)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(2f));
         phoneView.setPivotX(phoneView.getWidth() / 2f);
         phoneView.setPivotY(0);
         phoneView.post(() -> {
@@ -416,14 +456,38 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private ImageView icon(int res, int fill, int pad) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(res);
+        v.setPadding(px(pad), px(pad), px(pad), px(pad));
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(fill);
+        v.setBackground(d);
+        press(v);
+        return v;
+    }
+
+    // buttons shrink a little while held
+    private static void press(View v) {
+        v.setOnTouchListener((view, e) -> {
+            boolean down = e.getAction() == MotionEvent.ACTION_DOWN;
+            if (down || e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL)
+                view.animate().scaleX(down ? .92f : 1f).scaleY(down ? .92f : 1f).setDuration(120);
+            return false;
+        });
+    }
+
     private TextView pill(String s, int fill, View.OnClickListener click) {
-        TextView t = label(s, 13);
+        TextView t = label(s, 15);
         t.setSingleLine(true);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        press(t);
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
         d.setCornerRadius(px(30));
         t.setBackground(d);
-        t.setPadding(px(8), px(10), px(8), px(10));
+        t.setPadding(px(18), px(12), px(18), px(12));
         t.setOnClickListener(click);
         return t;
     }

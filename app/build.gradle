@@ -2,6 +2,6 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.erion.colorlock'
     compileSdk 35
-    defaultConfig { applicationId 'com.erion.colorlock'; minSdk 33; targetSdk 35; versionCode 16; versionName '0.15' }
+    defaultConfig { applicationId 'com.erion.colorlock'; minSdk 33; targetSdk 35; versionCode 17; versionName '0.16' }
 }
 dependencies { compileOnly 'de.robv.android.xposed:api:82' }
