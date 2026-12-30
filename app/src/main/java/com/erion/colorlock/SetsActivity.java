@@ -88,38 +88,83 @@ public class SetsActivity extends Activity {
     }
 
     // Phone-wide effects. Kept apart from the looks, so switching looks doesn't reset them.
+    // Presented as NEXT OS-inspired feature cards instead of a plain switch list.
     private void studio(LinearLayout root) {
         final SharedPreferences extras = getSharedPreferences("extras", MODE_WORLD_READABLE);
+
+        TextView heading = text("Lock screen features", 18);
+        heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(-1, px(34));
+        headingLp.setMargins(px(20), px(8), px(20), px(8));
+        root.addView(heading, headingLp);
+
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(px(12), px(4), px(12), px(4));
         String[][] rows = {
-            {"aod", "Always-on display", "Glass clock while the screen is dimmed"},
-            {"finger", "Fingerprint light", "Light burst when the sensor feels your finger"},
-            {"charge", "Charging animation", "Plays on the lock screen when you plug in"}};
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(shape(0xFF1C1C1E, 28));
-        panel.setPadding(px(20), px(8), px(20), px(8));
-        for (String[] r : rows) {
-            Switch sw = new Switch(this);
-            sw.setText(r[1] + "\n" + r[2]);
-            sw.setTextColor(Color.WHITE);
-            sw.setTextSize(15);
-            sw.setPadding(0, px(14), 0, px(14));
-            sw.setChecked(extras.getBoolean(r[0], true));
-            sw.setOnCheckedChangeListener((v, on) -> {
-                extras.edit().putBoolean(r[0], on).commit();
-                sendBroadcast(new Intent("com.erion.colorlock.RELOAD").setPackage("com.android.systemui"));
-            });
-            {
-                int[][] states = {{android.R.attr.state_checked}, {}};
-                sw.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{0xFFFFFFFF, 0xFFD1D1D6}));
-                sw.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xFF2F7CF6, 0xFF636366}));
-                sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
+            {"aod", "Always-on display", "Glass clock while the screen is dimmed", "◉"},
+            {"finger", "Fingerprint light", "Light burst when the sensor feels your finger", "✧"},
+            {"charge", "Charging animation", "Animation when you connect a charger", "ϟ"}
+        };
+        for (int i = 0; i < rows.length; i += 2) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            for (int j = i; j < Math.min(i + 2, rows.length); j++) {
+                final String[] r = rows[j];
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setPadding(px(14), px(14), px(14), px(12));
+                tile.setBackground(shape(0xFF1C1C1E, 22));
+                TextView glyph = text(r[3], 23);
+                glyph.setGravity(Gravity.CENTER);
+                glyph.setTextColor(0xFF8DB7FF);
+                GradientDrawable glyphBg = shape(0xFF292B31, 16);
+                glyph.setBackground(glyphBg);
+                tile.addView(glyph, new LinearLayout.LayoutParams(px(42), px(42)));
+
+                TextView name = text(r[1], 15);
+                name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+                LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
+                nameLp.topMargin = px(12);
+                tile.addView(name, nameLp);
+
+                TextView description = text(r[2], 12);
+                description.setGravity(Gravity.START | Gravity.TOP);
+                description.setTextColor(0xFFB7B7BC);
+                description.setMinHeight(px(48));
+                LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(-1, -2);
+                descLp.topMargin = px(4);
+                tile.addView(description, descLp);
+
+                Switch sw = new Switch(this);
+                sw.setChecked(extras.getBoolean(r[0], true));
+                sw.setPadding(0, px(8), 0, 0);
+                tint(sw);
+                sw.setOnCheckedChangeListener((v, on) -> {
+                    extras.edit().putBoolean(r[0], on).commit();
+                    sendBroadcast(new Intent("com.erion.colorlock.RELOAD").setPackage("com.android.systemui"));
+                });
+                tile.addView(sw);
+
+                tile.setMinimumHeight(px(190));
+                LinearLayout.LayoutParams tileLp = j == 2
+                    ? new LinearLayout.LayoutParams(-1, -2)
+                    : new LinearLayout.LayoutParams(0, -2, 1f);
+                tileLp.setMargins(px(4), px(4), px(4), px(4));
+                line.addView(tile, tileLp);
             }
-            panel.addView(sw);
+            grid.addView(line, new LinearLayout.LayoutParams(-1, -2));
         }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(px(16), px(24), px(16), px(16));
-        root.addView(panel, lp);
+        root.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void tint(Switch sw) {
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        sw.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{0xFFFFFFFF, 0xFFD1D1D6}));
+        sw.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xFF2F7CF6, 0xFF636366}));
+        sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
     }
 
     private View card(int id, int cw, int ch, boolean active) {
