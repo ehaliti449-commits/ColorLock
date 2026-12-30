@@ -16,9 +16,9 @@ public class GlassClock extends View {
     public void battery(boolean on) { battery = on; key = ""; invalidate(); }
     public void look(int n) { look = n; invalidate(); }
     private int limit = Integer.MAX_VALUE;
-    private Bitmap backdrop;          // small copy of the wallpaper: upscaling it frosts it
+    Bitmap backdrop;          // small copy of the wallpaper: upscaling it frosts it
     private boolean fixed;            // true for the editor preview
-    private int backW, backH;
+    int backW, backH;
     private RuntimeShader glass;
     private Bitmap height;
     private String key = "";
@@ -36,7 +36,7 @@ public class GlassClock extends View {
         + "  float inside = mask.eval(p).a;"
         + "  float rim = 1.0 - smoothstep(0.45, 0.95, inside);"
         + "  c *= 1.0 - 0.16 * smoothstep(0.55, 0.75, inside) * (1.0 - smoothstep(0.75, 0.95, inside));"
-        + "  c += shine * 0.85 + back * 0.5 + rim * rim * 0.45;"
+        + "  c += shine * 0.55 + back * 0.3 + rim * rim * 0.18;"
         + "  return half4(c, 1.0);"
         + "}";
     private String shown = "", before = "";
@@ -260,10 +260,10 @@ public class GlassClock extends View {
 
         p.setStyle(Paint.Style.STROKE);
 
-        p.setStrokeWidth(Math.max(2f, sw * (look == 3 ? .14f : .06f)));
+        p.setStrokeWidth(Math.max(1f, sw * (look == 3 ? .14f : .03f)));
         p.setColor(Color.WHITE);
         p.setShader(new LinearGradient(0, 0, getWidth(), getHeight(),
-            new int[]{alpha(255), alpha(120), alpha(235)}, null, Shader.TileMode.CLAMP));
+            look == 3 ? new int[]{alpha(255), alpha(120), alpha(235)} : new int[]{alpha(130), alpha(15), alpha(80)}, null, Shader.TileMode.CLAMP));
         canvas.drawPath(shape, p);
         p.setShader(null);
     }

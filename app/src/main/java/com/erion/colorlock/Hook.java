@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.PowerManager;
 import android.view.ViewTreeObserver;
+import android.widget.ImageView;
 import android.view.View;
 import android.view.ViewGroup;
 import de.robv.android.xposed.*;
@@ -108,6 +109,7 @@ public class Hook implements IXposedHookLoadPackage {
         parent.addView(c, new ViewGroup.LayoutParams(-1, (int) (prefs.getInt("height", 400) * d)));
         c.setTranslationY(y);
         follow(c, plugin, hide);
+        shortcuts(c);
         log("clock added");
     }
 
@@ -227,6 +229,68 @@ public class Hook implements IXposedHookLoadPackage {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) report(g.getChildAt(i), root);
         }
+    }
+
+    // Flowix glass over One UI's shortcuts. Theirs stay underneath, invisible, and still work.
+    private void shortcuts(final GlassClock clock) {
+        final String[] ids = {"lockscreen_shortcut_left", "lockscreen_shortcut_right"};
+        final View[] theirs = new View[2];
+        final GlassButton[] ours = new GlassButton[2];
+        final ViewTreeObserver.OnPreDrawListener l = () -> {
+            try {
+                ViewGroup root = (ViewGroup) clock.getRootView();
+                for (int i = 0; i < 2; i++) {
+                    if (theirs[i] == null || !theirs[i].isAttachedToWindow()) theirs[i] = find(root, ids[i]);
+                    View t = theirs[i];
+                    if (t == null) continue;
+                    ImageView image = picture(t);
+                    if (ours[i] == null) {
+                        if (image == null || image.getDrawable() == null) continue;
+                        View old = root.findViewWithTag(ids[i]);
+                        if (old != null) root.removeView(old);
+                        ours[i] = new GlassButton(root.getContext(), clock);
+                        ours[i].setTag(ids[i]);
+                        root.addView(ours[i], new ViewGroup.LayoutParams(t.getWidth(), t.getHeight()));
+                    }
+                    if (image != null && image.getDrawable() != null && image.getDrawable().getConstantState() != null) {
+                        if (ours[i].icon == null) ours[i].icon = image.getDrawable().getConstantState().newDrawable().mutate();
+                        ours[i].icon.setTint(0xFFFFFFFF);
+                    }
+                    // follows the clock: shown only on the lit, locked screen
+                    float a = clock.getVisibility() == View.VISIBLE && t.getParent() instanceof View
+                        && t.getWidth() > 0 && t.getVisibility() == View.VISIBLE
+                        ? effectiveAlpha((View) t.getParent()) : 0f;
+                    int[] at = new int[2], base = new int[2];
+                    t.getLocationOnScreen(at);
+                    ours[i].getLocationOnScreen(base);
+                    float dx = at[0] - base[0], dy = at[1] - base[1];
+                    if (dx != 0 || dy != 0) {
+                        ours[i].setTranslationX(ours[i].getTranslationX() + dx);
+                        ours[i].setTranslationY(ours[i].getTranslationY() + dy);
+                        ours[i].invalidate();
+                    }
+                    if (ours[i].getAlpha() != a) ours[i].setAlpha(a);
+                    float hidden = a > 0.01f ? 0f : 1f;
+                    if (t.getAlpha() != hidden) t.setAlpha(hidden);
+                }
+            } catch (Throwable e) { log("shortcuts: " + e); }
+            return true;
+        };
+        clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) { v.getViewTreeObserver().addOnPreDrawListener(l); }
+            public void onViewDetachedFromWindow(View v) { v.getViewTreeObserver().removeOnPreDrawListener(l); }
+        });
+        if (clock.isAttachedToWindow()) clock.getViewTreeObserver().addOnPreDrawListener(l);
+    }
+
+    private static ImageView picture(View v) {
+        if (v instanceof ImageView) return (ImageView) v;
+        if (v instanceof ViewGroup)
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+                ImageView found = picture(((ViewGroup) v).getChildAt(i));
+                if (found != null) return found;
+            }
+        return null;
     }
 
     private static float effectiveAlpha(View v) {
