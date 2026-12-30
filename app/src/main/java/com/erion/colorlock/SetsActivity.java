@@ -109,6 +109,12 @@ public class SetsActivity extends Activity {
                 extras.edit().putBoolean(r[0], on).commit();
                 sendBroadcast(new Intent("com.erion.colorlock.RELOAD").setPackage("com.android.systemui"));
             });
+            {
+                int[][] states = {{android.R.attr.state_checked}, {}};
+                sw.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{0xFFFFFFFF, 0xFFD1D1D6}));
+                sw.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xFF2F7CF6, 0xFF636366}));
+                sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
+            }
             panel.addView(sw);
         }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);

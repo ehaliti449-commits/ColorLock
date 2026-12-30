@@ -245,9 +245,9 @@ public class GlassClock extends View {
             if (glass == null) glass = new RuntimeShader(AGSL);
             glass.setInputShader("wall", wall);
             glass.setInputShader("mask", mask);
-            glass.setFloatUniform("depth", sw * .6f);
+            glass.setFloatUniform("depth", sw * .25f);
             glass.setFloatUniform("tint", Color.red(color) / 255f, Color.green(color) / 255f,
-                Color.blue(color) / 255f, color == Color.WHITE ? .14f : .35f);
+                Color.blue(color) / 255f, color == Color.WHITE ? .42f : .5f);
             p.setColor(Color.BLACK);
             p.setShader(glass);
             canvas.drawPath(shape, p);

@@ -572,6 +572,13 @@ public class MainActivity extends Activity {
         s.setText(name);
         s.setTextColor(Color.WHITE);
         s.setChecked(on);
+        {
+                int[][] states = {{android.R.attr.state_checked}, {}};
+                s.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{0xFFFFFFFF, 0xFFD1D1D6}));
+                s.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xFF2F7CF6, 0xFF636366}));
+                s.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
+            }
+
         s.setPadding(0, px(10), 0, px(10));
         s.setOnCheckedChangeListener((v, c) -> { set.accept(c); preview(); });
         panel.addView(s);
