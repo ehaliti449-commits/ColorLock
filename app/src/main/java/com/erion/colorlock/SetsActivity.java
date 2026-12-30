@@ -80,7 +80,40 @@ public class SetsActivity extends Activity {
         scroll.addView(row);
         root.addView(scroll);
         root.addView(text("Tap a look to edit it", 12));
-        setContentView(root);
+        studio(root);
+        ScrollView page = new ScrollView(this);
+        page.setBackgroundColor(Color.BLACK);
+        page.addView(root);
+        setContentView(page);
+    }
+
+    // Phone-wide effects. Kept apart from the looks, so switching looks doesn't reset them.
+    private void studio(LinearLayout root) {
+        final SharedPreferences extras = getSharedPreferences("extras", MODE_WORLD_READABLE);
+        String[][] rows = {
+            {"aod", "Always-on display", "Glass clock while the screen is dimmed"},
+            {"finger", "Fingerprint light", "Light burst when the sensor feels your finger"},
+            {"charge", "Charging animation", "Plays on the lock screen when you plug in"}};
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(shape(0xFF1C1C1E, 28));
+        panel.setPadding(px(20), px(8), px(20), px(8));
+        for (String[] r : rows) {
+            Switch sw = new Switch(this);
+            sw.setText(r[1] + "\n" + r[2]);
+            sw.setTextColor(Color.WHITE);
+            sw.setTextSize(15);
+            sw.setPadding(0, px(14), 0, px(14));
+            sw.setChecked(extras.getBoolean(r[0], true));
+            sw.setOnCheckedChangeListener((v, on) -> {
+                extras.edit().putBoolean(r[0], on).commit();
+                sendBroadcast(new Intent("com.erion.colorlock.RELOAD").setPackage("com.android.systemui"));
+            });
+            panel.addView(sw);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(px(16), px(24), px(16), px(16));
+        root.addView(panel, lp);
     }
 
     private View card(int id, int cw, int ch, boolean active) {

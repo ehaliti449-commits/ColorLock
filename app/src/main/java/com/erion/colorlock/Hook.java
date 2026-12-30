@@ -140,7 +140,7 @@ public class Hook implements IXposedHookLoadPackage {
         XC_MethodHook touched = new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam m) {
                 final Overlay top = current;
-                if (top == null) return;
+                if (top == null || !extra("finger")) return;
                 top.post(() -> {
                     android.graphics.Point at = sensor();
                     top.burst(at == null ? -1 : at.x, at == null ? -1 : at.y);
@@ -167,6 +167,10 @@ public class Hook implements IXposedHookLoadPackage {
         return null;
     }
 
+    private static boolean extra(String key) {
+        return new XSharedPreferences("com.erion.colorlock", "extras").getBoolean(key, true);
+    }
+
     private void overlay(final GlassClock clock) {
         final Overlay[] top = new Overlay[1];
         final ViewTreeObserver.OnPreDrawListener l = () -> {
@@ -186,19 +190,29 @@ public class Hook implements IXposedHookLoadPackage {
                 
             }
         };
+        final BroadcastReceiver plugged = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (top[0] == null || !extra("charge")) return;
+                android.os.BatteryManager battery = (android.os.BatteryManager) c.getSystemService(Context.BATTERY_SERVICE);
+                top[0].charge(battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY));
+            }
+        };
         clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View v) {
                 v.getViewTreeObserver().addOnPreDrawListener(l);
+                v.getContext().registerReceiver(plugged, new IntentFilter(Intent.ACTION_POWER_CONNECTED));
                 v.getContext().registerReceiver(wake, new IntentFilter(Intent.ACTION_SCREEN_ON));
             }
             public void onViewDetachedFromWindow(View v) {
                 v.getViewTreeObserver().removeOnPreDrawListener(l);
                 try { v.getContext().unregisterReceiver(wake); } catch (IllegalArgumentException ignored) {}
+                try { v.getContext().unregisterReceiver(plugged); } catch (IllegalArgumentException ignored) {}
             }
         });
         if (clock.isAttachedToWindow()) {
             clock.getViewTreeObserver().addOnPreDrawListener(l);
             clock.getContext().registerReceiver(wake, new IntentFilter(Intent.ACTION_SCREEN_ON));
+            clock.getContext().registerReceiver(plugged, new IntentFilter(Intent.ACTION_POWER_CONNECTED));
         }
     }
 
@@ -228,6 +242,7 @@ public class Hook implements IXposedHookLoadPackage {
     // Show only on the locked screen, fading together with Samsung's own container.
     private void follow(final View clock, final Object plugin, final boolean hide) {
         final View[] stock = new View[1];
+        final boolean aod = extra("aod");
         final View[] list = new View[1];
         final KeyguardManager km =
             (KeyguardManager) clock.getContext().getSystemService(Context.KEYGUARD_SERVICE);
@@ -271,7 +286,7 @@ public class Hook implements IXposedHookLoadPackage {
             try {
                 View ref = (View) XposedHelpers.callMethod(plugin, "getContainerView");
                 if (ref != null && km.isKeyguardLocked()) a = effectiveAlpha(ref);
-                if (!power.isInteractive()) a *= 0.7f;
+                if (!power.isInteractive()) a *= aod ? 0.7f : 0f;
                 if (hide && ref != null) {
                     if (stock[0] == null || !stock[0].isAttachedToWindow())
                         stock[0] = find(ref, "gl_time_container");
