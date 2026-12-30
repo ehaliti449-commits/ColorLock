@@ -79,13 +79,13 @@ public class MainActivity extends Activity {
         int sw = getResources().getDisplayMetrics().widthPixels;
         int sh = getResources().getDisplayMetrics().heightPixels;
         float u = sw / 1080f;
-        int pw = (int) (730 * u), ph = Math.min((int) (pw * 2.17f), sh - (int) (600 * u));
+        int pw = (int) (750 * u), ph = Math.min((int) (pw * 2.12f), sh - (int) (560 * u));
         scale = pw / (float) sw;
         previewH = ph;
 
         LinearLayout root = column();
         root.setBackgroundColor(Color.BLACK);
-        root.setPadding(0, px(44), 0, 0);
+        root.setPadding(0, px(28), 0, 0);
 
         FrameLayout bar = new FrameLayout(this);
         TextView title = label("Lock screen", 20);
@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
         corner.setMargins(0, (int) (35 * u), (int) (30 * u), 0);
         phone.addView(undo, corner);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ph);
-        lp.setMargins(0, (int) (57 * u), 0, (int) (50 * u));
+        lp.setMargins(0, (int) (42 * u), 0, (int) (34 * u));
         FrameLayout stage = new FrameLayout(this);
         for (int side : new int[]{Gravity.START, Gravity.END}) {
             View peek = new View(this);
