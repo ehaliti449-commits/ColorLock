@@ -96,6 +96,8 @@ public class MainActivity extends Activity {
         TextView cancel = pill("Cancel", 0xFF3A3A3C, v -> finish());
         TextView done = pill("Apply", 0xFF2F7CF6, v -> apply());
         cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(0, 0, 0, 0);
+        done.setPadding(0, 0, 0, 0);
         done.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams left = new FrameLayout.LayoutParams((int) (277 * u), (int) (126 * u), Gravity.START);
         left.leftMargin = (int) (48 * u);
@@ -151,7 +153,6 @@ public class MainActivity extends Activity {
         for (int side : shortcuts) {      // where the lock screen shortcuts sit
             ImageView circle = new ImageView(this);
             circle.setImageResource(side == Gravity.START ? R.drawable.t_torch : R.drawable.t_cam);
-            circle.setPadding((int) (40 * u), (int) (40 * u), (int) (40 * u), (int) (40 * u));
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
             d.setColor(0x00000000);
@@ -162,6 +163,7 @@ public class MainActivity extends Activity {
             disc.setStroke((int) (2 * u), 0xAAFFFFFF);
             circle.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
                 d, new android.graphics.drawable.InsetDrawable(disc, (int) (17 * u))}));
+            circle.setPadding((int) (44 * u), (int) (44 * u), (int) (44 * u), (int) (44 * u));
             FrameLayout.LayoutParams at = new FrameLayout.LayoutParams((int) (142 * u), (int) (142 * u), Gravity.BOTTOM | side);
             at.setMargins((int) (34 * u), 0, (int) (34 * u), (int) (66 * u));
             phone.addView(circle, at);
@@ -217,7 +219,7 @@ public class MainActivity extends Activity {
             dot.setPadding(inner, inner, inner, inner);
             dots[i] = dot;
             item.addView(dot, new LinearLayout.LayoutParams((int) (168 * u), (int) (168 * u)));
-            TextView name = label(names[i], 13);
+            TextView name = label(names[i], names[i].length() > 10 ? 11 : 13);
             name.setSingleLine(true);
             name.setPadding(0, px(6), 0, 0);
             item.addView(name);
