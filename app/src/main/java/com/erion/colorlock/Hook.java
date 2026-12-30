@@ -171,7 +171,7 @@ public class Hook implements IXposedHookLoadPackage {
         float d = parent.getResources().getDisplayMetrics().density;
         GlassClock c = new GlassClock(parent.getContext());
         c.setTag(TAG);
-        c.style(prefs.getInt("width", 94), prefs.getInt("stroke", 18), prefs.getInt("color", 0xFFFFFFFF));
+        c.style(prefs.getInt("width", 94), prefs.getInt("stroke", 15), prefs.getInt("color", 0xFFFFFFFF));
         c.look(prefs.getInt("look", 0));
         c.battery(prefs.getBoolean("battery", false));
         c.setVisibility(View.INVISIBLE);

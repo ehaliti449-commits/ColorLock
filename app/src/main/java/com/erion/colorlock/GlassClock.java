@@ -98,7 +98,7 @@ public class GlassClock extends View {
     private void set(Bitmap full, int w, int h) {
         backW = w;
         backH = h;
-        backdrop = Bitmap.createScaledBitmap(full, Math.max(1, w * 2 / 3), Math.max(1, h * 2 / 3), true);
+        backdrop = Bitmap.createScaledBitmap(full, Math.max(1, w / 9), Math.max(1, h / 9), true);
         postInvalidate();
     }
 
@@ -247,7 +247,7 @@ public class GlassClock extends View {
             glass.setInputShader("mask", mask);
             glass.setFloatUniform("depth", sw * .6f);
             glass.setFloatUniform("tint", Color.red(color) / 255f, Color.green(color) / 255f,
-                Color.blue(color) / 255f, color == Color.WHITE ? .24f : .4f);
+                Color.blue(color) / 255f, color == Color.WHITE ? .14f : .35f);
             p.setColor(Color.BLACK);
             p.setShader(glass);
             canvas.drawPath(shape, p);

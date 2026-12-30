@@ -105,7 +105,7 @@ public class SetsActivity extends Activity {
             new Canvas(small).drawBitmap(pic, m, new Paint(Paint.FILTER_BITMAP_FLAG));
             clock.backdrop(small);
         }
-        clock.style(set.getInt("width", 94), set.getInt("stroke", 18), set.getInt("color", Color.WHITE));
+        clock.style(set.getInt("width", 94), set.getInt("stroke", 15), set.getInt("color", Color.WHITE));
         clock.look(set.getInt("look", 0));
         card.addView(clock, new FrameLayout.LayoutParams(cw, (int) (set.getInt("height", 400) * d * scale)));
         clock.setTranslationY(set.getInt("y", 120) * d * scale);

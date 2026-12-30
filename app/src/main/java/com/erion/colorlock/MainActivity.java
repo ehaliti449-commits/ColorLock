@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
         y = source.getInt("y", 120);
         height = source.getInt("height", 400);
         width = source.getInt("width", 94);
-        stroke = source.getInt("stroke", 18);
+        stroke = source.getInt("stroke", 15);
         color = source.getInt("color", Color.WHITE);
         look = source.getInt("look", 0);
         build();
@@ -78,34 +78,37 @@ public class MainActivity extends Activity {
         density = getResources().getDisplayMetrics().density;
         int sw = getResources().getDisplayMetrics().widthPixels;
         int sh = getResources().getDisplayMetrics().heightPixels;
-        int ph = (int) (sh * 0.62f), pw = (int) (ph * 9 / 19.5f);
+        float u = sw / 1080f;
+        int pw = (int) (730 * u), ph = Math.min((int) (pw * 2.17f), sh - (int) (600 * u));
         scale = pw / (float) sw;
         previewH = ph;
 
         LinearLayout root = column();
         root.setBackgroundColor(Color.BLACK);
-        root.setPadding(px(16), px(40), px(16), px(16));
+        root.setPadding(0, px(44), 0, 0);
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(pill("Cancel", 0xFF3A3A3C, v -> finish()));
-        TextView title = label("Lock screen", 19);
-        heading = title;
+        FrameLayout bar = new FrameLayout(this);
+        TextView title = label("Lock screen", 20);
         title.setSingleLine(true);
         title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageView undo = icon(R.drawable.t_undo, 0xFF1C1C1E, 11);
-        undo.setOnClickListener(v -> recreate());
-        LinearLayout.LayoutParams gapRight = new LinearLayout.LayoutParams(px(44), px(44));
-        gapRight.setMargins(0, 0, px(8), 0);
-        bar.addView(undo, gapRight);
-        bar.addView(pill("Apply", 0xFF2F7CF6, v -> apply()));
-        root.addView(bar);
+        heading = title;
+        bar.addView(title, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        TextView cancel = pill("Cancel", 0xFF3A3A3C, v -> finish());
+        TextView done = pill("Apply", 0xFF2F7CF6, v -> apply());
+        cancel.setGravity(Gravity.CENTER);
+        done.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams left = new FrameLayout.LayoutParams((int) (277 * u), (int) (126 * u), Gravity.START);
+        left.leftMargin = (int) (48 * u);
+        FrameLayout.LayoutParams right = new FrameLayout.LayoutParams((int) (250 * u), (int) (126 * u), Gravity.END);
+        right.rightMargin = (int) (48 * u);
+        bar.addView(cancel, left);
+        bar.addView(done, right);
+        root.addView(bar, new LinearLayout.LayoutParams(-1, (int) (126 * u)));
 
         FrameLayout phone = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{0xFF1557B8, 0xFF7FB4EA, 0xFF2B3548});
-        bg.setCornerRadius(px(34));
+        bg.setCornerRadius(120 * u);
         bg.setStroke(px(1), 0x66FFFFFF);
         phone.setBackground(bg);
         clock = new GlassClock(this);
@@ -119,50 +122,67 @@ public class MainActivity extends Activity {
         phone.addView(clock, new FrameLayout.LayoutParams(pw, 1));
         box = new View(this);
         GradientDrawable outline = new GradientDrawable();
-        outline.setCornerRadius(px(18));
+        outline.setCornerRadius(55 * u);
         outline.setStroke(px(1), 0x99FFFFFF);
         box.setBackground(outline);
-        phone.addView(box, new FrameLayout.LayoutParams(pw - px(8), 1, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
-        knob = new View(this);
-        GradientDrawable round = new GradientDrawable();
-        round.setShape(GradientDrawable.OVAL);
-        round.setColor(Color.WHITE);
-        knob.setBackground(round);
-        phone.addView(knob, new FrameLayout.LayoutParams(px(14), px(14)));
+        phone.addView(box, new FrameLayout.LayoutParams(pw - (int) (12 * u), 1, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+        knob = new View(this) {
+            @Override protected void onDraw(Canvas c) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeWidth(px(3));
+                p.setColor(Color.WHITE);
+                float e = px(3), size = getWidth() - e;
+                c.drawArc(e - size, e - size, size, size, 0, 90, false, p);
+            }
+        };
+        phone.addView(knob, new FrameLayout.LayoutParams((int) (58 * u), (int) (58 * u)));
         slot = pill("+ Widget", 0x40FFFFFF, v -> { battery = !battery; preview(); });
         GradientDrawable ring = new GradientDrawable();
         ring.setColor(0x14FFFFFF);
-        ring.setCornerRadius(px(24));
+        ring.setCornerRadius(55 * u);
         ring.setStroke(px(1), 0x88FFFFFF);
         slot.setBackground(ring);
         slot.setGravity(Gravity.CENTER);
-        slot.setMinHeight(px(56));
-        phone.addView(slot, new FrameLayout.LayoutParams(pw * 2 / 3, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+        slot.setMinHeight((int) (140 * u));
+        phone.addView(slot, new FrameLayout.LayoutParams((int) (472 * u), -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
         int[] shortcuts = {Gravity.START, Gravity.END};
         for (int side : shortcuts) {      // where the lock screen shortcuts sit
             ImageView circle = new ImageView(this);
             circle.setImageResource(side == Gravity.START ? R.drawable.t_torch : R.drawable.t_cam);
-            circle.setPadding(px(11), px(11), px(11), px(11));
+            circle.setPadding((int) (40 * u), (int) (40 * u), (int) (40 * u), (int) (40 * u));
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
-            d.setColor(0x55000000);
-            d.setStroke(px(1), 0x88FFFFFF);
-            circle.setBackground(d);
-            FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(px(44), px(44), Gravity.BOTTOM | side);
-            at.setMargins(px(16), 0, px(16), px(18));
+            d.setColor(0x00000000);
+            d.setStroke((int) (6 * u), 0x77FFFFFF);
+            GradientDrawable disc = new GradientDrawable();
+            disc.setShape(GradientDrawable.OVAL);
+            disc.setColor(0x44202830);
+            disc.setStroke((int) (2 * u), 0xAAFFFFFF);
+            circle.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                d, new android.graphics.drawable.InsetDrawable(disc, (int) (17 * u))}));
+            FrameLayout.LayoutParams at = new FrameLayout.LayoutParams((int) (142 * u), (int) (142 * u), Gravity.BOTTOM | side);
+            at.setMargins((int) (34 * u), 0, (int) (34 * u), (int) (66 * u));
             phone.addView(circle, at);
         }
+        ImageView undo = icon(R.drawable.t_undo, 0x55000000, 8);
+        undo.setOnClickListener(v -> recreate());
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams((int) (100 * u), (int) (100 * u), Gravity.TOP | Gravity.END);
+        corner.setMargins(0, (int) (35 * u), (int) (30 * u), 0);
+        phone.addView(undo, corner);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ph);
-        lp.setMargins(0, px(16), 0, px(12));
+        lp.setMargins(0, (int) (57 * u), 0, (int) (50 * u));
         FrameLayout stage = new FrameLayout(this);
         for (int side : new int[]{Gravity.START, Gravity.END}) {
             View peek = new View(this);
             GradientDrawable edge = new GradientDrawable();
             edge.setColor(0xFF1B2233);
-            edge.setCornerRadius(px(30));
+            edge.setCornerRadius(100 * u);
+            edge.setStroke((int) (3 * u), 0x55FFFFFF);
             peek.setBackground(edge);
-            FrameLayout.LayoutParams where = new FrameLayout.LayoutParams(px(56), ph - px(56), side | Gravity.CENTER_VERTICAL);
-            where.setMargins(-px(46), 0, -px(46), 0);
+            FrameLayout.LayoutParams where = new FrameLayout.LayoutParams((int) (150 * u), ph - (int) (210 * u), side | Gravity.CENTER_VERTICAL);
+            where.setMargins(-(int) (122 * u), 0, -(int) (122 * u), 0);
             stage.addView(peek, where);
         }
         stage.addView(phone, new FrameLayout.LayoutParams(pw, ph, Gravity.CENTER_HORIZONTAL));
@@ -181,10 +201,10 @@ public class MainActivity extends Activity {
         scroll.setPadding(px(16), px(8), px(16), px(8));
         sheet = scroll;
         phoneView = phone;
-        root.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
+        
 
         LinearLayout tools = new LinearLayout(this);
-        tools.setPadding(0, px(12), 0, 0);
+        tools.setPadding((int) (12 * u), 0, (int) (12 * u), 0);
         String[] names = {"Clock", "Widgets", "Wallpaper", "Notifications", "Depth"};
         int[] icons = {R.drawable.t_clock, R.drawable.t_widget, R.drawable.t_wall, R.drawable.t_bell, R.drawable.t_depth};
         View[] dots = new View[names.length];
@@ -192,16 +212,18 @@ public class MainActivity extends Activity {
             final int tab = i;
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER_HORIZONTAL);
-            ImageView dot = icon(icons[i], 0xFF2C2C2E, 15);
+            ImageView dot = icon(icons[i], 0xFF333335, 15);
+            int inner = (int) (44 * u);
+            dot.setPadding(inner, inner, inner, inner);
             dots[i] = dot;
-            item.addView(dot, new LinearLayout.LayoutParams(px(60), px(60)));
+            item.addView(dot, new LinearLayout.LayoutParams((int) (168 * u), (int) (168 * u)));
             TextView name = label(names[i], 13);
             name.setSingleLine(true);
             name.setPadding(0, px(6), 0, 0);
             item.addView(name);
             item.setOnClickListener(v -> {
                 if (tab > 2) {      // not built yet: say so instead of pretending
-                    item.setAlpha(.45f);
+                    item.setAlpha(.6f);
                     Toast.makeText(this, tab == 3 ? "Notification styles are not built yet"
                         : "Depth is not built yet: it needs the subject cut out of your wallpaper",
                         Toast.LENGTH_LONG).show();
@@ -212,8 +234,8 @@ public class MainActivity extends Activity {
                 open();
             });
             press(item);
-            if (tab > 2) item.setAlpha(.45f);
-            tools.addView(item, new LinearLayout.LayoutParams(px(88), -2));
+            if (tab > 2) item.setAlpha(.6f);
+            tools.addView(item, new LinearLayout.LayoutParams((int) (228 * u), -2));
         }
         HorizontalScrollView strip = new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
@@ -263,7 +285,8 @@ public class MainActivity extends Activity {
         for (int i = 0; i < dots.length; i++) {
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.OVAL);
-            d.setColor(i == tab ? Color.WHITE : 0xFF2C2C2E);
+            d.setColor(i == tab ? Color.WHITE : 0xFF333335);
+            d.setStroke(px(1), 0x33FFFFFF);
             dots[i].setBackground(d);
             ((ImageView) dots[i]).setColorFilter(i == tab ? Color.BLACK : Color.WHITE);
         }
@@ -454,8 +477,8 @@ public class MainActivity extends Activity {
         box.getLayoutParams().height = (int) (height * k);
         box.requestLayout();
         box.setTranslationY(y * k);
-        knob.setTranslationX(box.getLayoutParams().width - px(8));
-        knob.setTranslationY((y + height) * k - px(10));
+        knob.setTranslationX(box.getLayoutParams().width - knob.getLayoutParams().width + px(5));
+        knob.setTranslationY((y + height) * k - knob.getLayoutParams().width + px(3));
         slot.setTranslationY(Math.min((y + height) * k + px(10), previewH - px(110)));
         slot.setText(battery ? "Battery on" : "+ Widget");
         clock.setVisibility(enabled ? View.VISIBLE : View.INVISIBLE);
