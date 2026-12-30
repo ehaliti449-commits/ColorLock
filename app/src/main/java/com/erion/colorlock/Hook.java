@@ -83,12 +83,81 @@ public class Hook implements IXposedHookLoadPackage {
         try {
             XposedBridge.hookAllMethods(plugin, "attachFaceWidgetContainer", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam m) {
-                    try { addClock((ViewGroup) m.args[0], m.thisObject); }
+                    try {
+                            ViewGroup parent = (ViewGroup) m.args[0];
+                            addClock(parent, m.thisObject);
+                            listen(parent, m.thisObject);
+                        }
                     catch (Throwable t) { log("clock failed, stock stays: " + t); }
                 }
             });
             log("hooked " + plugin.getName());
         } catch (Throwable t) { log("plugin hook failed: " + t); }
+    }
+
+    private BroadcastReceiver reload;
+
+    // The editor's Apply button: rebuild in place, without restarting SystemUI.
+    private void listen(final ViewGroup parent, final Object plugin) {
+        if (reload != null) {
+            try { parent.getContext().unregisterReceiver(reload); } catch (IllegalArgumentException ignored) {}
+        }
+        reload = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                parent.post(() -> {
+                    try {
+                        View root = parent.getRootView();
+                        for (String tag : new String[]{"lockscreen_shortcut_left", "lockscreen_shortcut_right", "flowix_overlay"}) {
+                            View old = root.findViewWithTag(tag);
+                            if (old != null) ((ViewGroup) old.getParent()).removeView(old);
+                        }
+                        addClock(parent, plugin);
+                        for (String id : new String[]{"gl_time_container", "common_date_container",
+                                "lockscreen_shortcut_left", "lockscreen_shortcut_right"}) {
+                            View theirs = find(root, id);
+                            if (theirs != null) theirs.setAlpha(1f);
+                        }
+                        root.invalidate();
+                    } catch (Throwable t) { log("reload failed: " + t); }
+                });
+            }
+        };
+        parent.getContext().registerReceiver(reload,
+            new IntentFilter("com.erion.colorlock.RELOAD"), Context.RECEIVER_EXPORTED);
+    }
+
+    private void overlay(final GlassClock clock) {
+        final Overlay[] top = new Overlay[1];
+        final ViewTreeObserver.OnPreDrawListener l = () -> {
+            if (top[0] == null) {
+                ViewGroup root = (ViewGroup) clock.getRootView();
+                top[0] = new Overlay(root.getContext(), clock);
+                top[0].setTag("flowix_overlay");
+                root.addView(top[0], new ViewGroup.LayoutParams(-1, -1));
+            }
+            float a = clock.getVisibility() == View.VISIBLE ? clock.getAlpha() : 0f;
+            if (top[0].getAlpha() != a) top[0].setAlpha(a);
+            return true;
+        };
+        final BroadcastReceiver wake = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (top[0] != null) top[0].postDelayed(top[0]::ripple, 120);
+            }
+        };
+        clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnPreDrawListener(l);
+                v.getContext().registerReceiver(wake, new IntentFilter(Intent.ACTION_SCREEN_ON));
+            }
+            public void onViewDetachedFromWindow(View v) {
+                v.getViewTreeObserver().removeOnPreDrawListener(l);
+                try { v.getContext().unregisterReceiver(wake); } catch (IllegalArgumentException ignored) {}
+            }
+        });
+        if (clock.isAttachedToWindow()) {
+            clock.getViewTreeObserver().addOnPreDrawListener(l);
+            clock.getContext().registerReceiver(wake, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        }
     }
 
     private void addClock(ViewGroup parent, final Object plugin) {
@@ -110,6 +179,7 @@ public class Hook implements IXposedHookLoadPackage {
         c.setTranslationY(y);
         follow(c, plugin, hide);
         shortcuts(c);
+        overlay(c);
         log("clock added");
     }
 

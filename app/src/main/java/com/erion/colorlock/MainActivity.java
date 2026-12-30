@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(pill("Cancel", 0xFF3A3A3C, v -> finish()));
         TextView title = label("Lock screen", 19);
+        heading = title;
         title.setSingleLine(true);
         title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
@@ -173,7 +174,8 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
         GradientDrawable card = new GradientDrawable();
-        card.setColor(0xFF1C1C1E);
+        card.setColor(0xF21C1C1E);
+        card.setStroke(px(1), 0x22FFFFFF);
         card.setCornerRadius(px(26));
         scroll.setBackground(card);
         scroll.setPadding(px(16), px(8), px(16), px(8));
@@ -329,13 +331,27 @@ public class MainActivity extends Activity {
         }
     }
 
+    private TextView heading;
+
     private void show(int tab) {
         panel.removeAllViews();
+        heading.setText(sheet.getVisibility() != View.VISIBLE && tab == 0 ? "Lock screen"
+            : tab == 1 ? "Widgets" : tab == 2 ? "Wallpaper" : "Clock");
+        View grip = new View(this);
+        GradientDrawable bar = new GradientDrawable();
+        bar.setColor(0x66FFFFFF);
+        bar.setCornerRadius(px(2));
+        grip.setBackground(bar);
+        LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(px(36), px(4));
+        mid.gravity = Gravity.CENTER_HORIZONTAL;
+        mid.setMargins(0, px(4), 0, px(10));
+        panel.addView(grip, mid);
         if (tab == 1) {
             toggle("Battery next to the date", battery, on -> battery = on);
         } else if (tab == 2) {
             gallery();
         } else {
+            styles();
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER);
             int[] colors = {Color.WHITE, 0xFFFFD27F, 0xFF9FE8FF, 0xFFFF9EC4, 0xFFB6FF9E, 0xFF000000};
@@ -363,6 +379,7 @@ public class MainActivity extends Activity {
     private void open() {
         if (sheet.getVisibility() == View.VISIBLE) return;
         sheet.setVisibility(View.VISIBLE);
+        if (heading.getText().equals("Lock screen")) heading.setText("Clock");
         sheet.setTranslationY(px(400));
         sheet.animate().translationY(0).setDuration(340)
             .setInterpolator(new android.view.animation.DecelerateInterpolator(2f));
@@ -374,7 +391,44 @@ public class MainActivity extends Activity {
         });
     }
 
+    // the four clock styles as live miniature previews
+    private void styles() {
+        LinearLayout row = new LinearLayout(this);
+        String[] names = {"Glass", "Bold", "Solid", "Outline"};
+        for (int i = 0; i < 4; i++) {
+            final int n = i;
+            LinearLayout item = column();
+            FrameLayout tile = new FrameLayout(this);
+            GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF4B3F86, 0xFFE8946A});
+            back.setCornerRadius(px(18));
+            if (n == look) back.setStroke(px(3), 0xFF2F7CF6);
+            tile.setBackground(back);
+            GlassClock mini = new GlassClock(this);
+            mini.style(width, stroke, color);
+            mini.look(n);
+            tile.addView(mini, new FrameLayout.LayoutParams(-1, px(70), Gravity.CENTER));
+            item.addView(tile, new LinearLayout.LayoutParams(-1, px(96)));
+            item.addView(label(names[i], 12));
+            item.setOnClickListener(v -> {
+                look = n;
+                show(0);
+                clock.animate().alpha(0f).setDuration(110).withEndAction(() -> {
+                    preview();
+                    clock.play(true);
+                    clock.animate().alpha(1f).setDuration(180);
+                });
+            });
+            press(item);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(px(4), 0, px(4), 0);
+            row.addView(item, lp);
+        }
+        panel.addView(row);
+    }
+
     private void close() {
+        heading.setText("Lock screen");
         sheet.animate().translationY(px(400)).setDuration(220).withEndAction(() -> sheet.setVisibility(View.GONE));
         phoneView.animate().scaleX(1f).scaleY(1f).setDuration(220);
     }
@@ -431,12 +485,8 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Wallpaper not set: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         }
-        try {
-            Runtime.getRuntime().exec(new String[]{"su", "-c", "killall com.android.systemui"});
-            Toast.makeText(this, "Applied", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Saved. Restart SystemUI yourself (no root)", Toast.LENGTH_LONG).show();
-        }
+        sendBroadcast(new Intent("com.erion.colorlock.RELOAD").setPackage("com.android.systemui"));
+        Toast.makeText(this, "Applied", Toast.LENGTH_SHORT).show();
     }
 
     private int px(int dp) { return (int) (dp * getResources().getDisplayMetrics().density); }
@@ -508,6 +558,29 @@ public class MainActivity extends Activity {
         s.setMin(min);
         s.setMax(max);
         s.setProgress(value);
+        GradientDrawable track = new GradientDrawable();
+        track.setColor(0xFF3A3A3C);
+        track.setCornerRadius(px(4));
+        GradientDrawable fill = new GradientDrawable();
+        fill.setColor(0xFF2F7CF6);
+        fill.setCornerRadius(px(4));
+        android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
+            new android.graphics.drawable.Drawable[]{track,
+                new android.graphics.drawable.ClipDrawable(fill, Gravity.START, 1)});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        layers.setLayerHeight(0, px(8));
+        layers.setLayerHeight(1, px(8));
+        layers.setLayerGravity(0, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
+        layers.setLayerGravity(1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
+        s.setProgressDrawable(layers);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(Color.WHITE);
+        thumb.setSize(px(22), px(22));
+        s.setThumb(thumb);
+        s.setSplitTrack(false);
+        s.setPadding(px(14), px(12), px(14), px(12));
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar v, int n, boolean user) { set.accept(n); preview(); }
             public void onStartTrackingTouch(SeekBar v) {}

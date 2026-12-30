@@ -139,7 +139,7 @@ public class SetsActivity extends Activity {
         try {
             Bitmap pic = BitmapFactory.decodeFile(wallpaper(this, id).getPath());
             if (pic != null) WallpaperManager.getInstance(this).setBitmap(pic, null, true, WallpaperManager.FLAG_LOCK);
-            Runtime.getRuntime().exec(new String[]{"su", "-c", "killall com.android.systemui"});
+            sendBroadcast(new Intent("com.erion.colorlock.RELOAD").setPackage("com.android.systemui"));
         } catch (IOException e) {
             Toast.makeText(this, "Could not apply: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
